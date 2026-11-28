@@ -39,4 +39,23 @@ Gesamt 48,20
 inkl. 19% MwSt 7,70`;
 r = parseReceipt(c); console.log(r); assert.equal(r.gross[19], 48.2);
 assert.equal(parseAmount('1.234,56'), 1234.56); assert.equal(parseAmount('12.50'), 12.5);
+
+// Echte Texterkennung (Tesseract) von fotografierten Testbons: Störzeichen am Rand, verlesene Ziffern, verschluckte Sätze
+const ocr1 = "      ** Gasthaus Zum Löwen »*\n\nE    Marktplatz 3\n\nA    93047 Regensburg\n\nSE Tel. 0941 556677\n\n©    Rechnung Nr. 20231             Tisch 12\n\nA   Datum: 21.10.2026             19:42\n\n3    Bed.: Anna\n\n-    2x Schweinebraten                 29,80 A\n\n;    1x Spätzle                       12,50 A\n3x Helles 8,51                 13,50 A    ;\n1x Apfelschortie                     3,90 A    ;\nSUMME EUR                   so, |\nMwStX Netto MwSt Brutto             }\nA 19%    50,17    9,53    59,70             .\nGegeben Bar                      70,00    3\nRückgeld                         16,3\nVielen Dank für Ihren Besuch!             B\n\nEd na TE\n\n";
+r = parseReceipt(ocr1); // Summe unlesbar ("so, |"), größter Betrag wäre "Gegeben 70,00"
+assert.equal(r.total, 59.7); assert.equal(r.gross[19], 59.7); assert.equal(r.name, 'Gasthaus Zum Löwen');
+assert.equal(r.street, 'Marktplatz 3'); assert.equal(r.zip, '93047'); assert.equal(r.city, 'Regensburg'); assert.equal(r.date, '2026-10-21');
+const ocr2 = "    Steakhaus Asado\n\n    Königsallee 60\n\n4    48212 Düsseldorf\n\nBE Rechnung                        #5521\n\n.    Datum 02.10.2026              Zeit 20:58\nRumpsteak 300g                    38,50\nFilet 250g                     44,00\nPommes                           5,50\nRotwein Fl.                     42,00    ;\nWasser                           7,00    j\nZU ZAHLEN                        137,00    ;\nMwSt 19,00 %                  21,87\nNetto                          ıs,ı3\nVisa                           137,00    E\n\n";
+r = parseReceipt(ocr2); // "ZU ZAHLEN 137,66" statt 137,00
+assert.equal(r.total, 137); assert.equal(r.gross[19], 137); assert.equal(r.name, 'Steakhaus Asado'); assert.equal(r.street, 'Königsallee 60');
+const ocr3 = "CAFE KÖNIG                              .\nLichtentaler Str. 12                   #\n76530 Baden-Baden                           E\n12.11.26 09:31 Kasse 2\n2 Kännchen Kaffee               11,80 B   4\n2 Frühstück klein              19,80 B\n1 0-Saft                          4,20 A\n\n;   Summe                           35,80\nB= 7%           Netto 29,53 MwSt 2,07\n\na A= 19%           Netto 3,53 MwSt 0,67\n\nec-Karte                        35,80\n\n";
+r = parseReceipt(ocr3); // "B = 7%" nicht erkannt, Satz aus Netto/MwSt
+assert.equal(r.gross[7], 31.6); assert.equal(r.gross[19], 4.2); assert.equal(r.gross[0], null); assert.equal(r.total, 35.8);
+r = parseReceipt('Trattoria Bella Vista                        -\nLindenstr 22                           :\n10969 Berlin                              8\nGesamt 48,00');
+assert.equal(r.name, 'Trattoria Bella Vista'); assert.equal(r.street, 'Lindenstr 22'); assert.equal(r.zip, '10969'); assert.equal(r.city, 'Berlin');
+r = parseReceipt('A       Hotel am Stadtpark\n\nE Parkallee 1.3\n\nSE 20144 Hamburg\nRechnungsbetrag 129,50');
+assert.equal(r.name, 'Hotel am Stadtpark'); assert.equal(r.street, 'Parkallee 1-3'); assert.equal(r.zip, '20144');
+// Datum
+for (const [t, d] of [['Datum 21. 10. 2026', '2026-10-21'], ['21. Okt. 2026', '2026-10-21'], ['Wasser 6.80 4.20\n15.11.2026', '2026-11-15'], ['03/11/2026', '2026-11-03'], ['12.50 EUR', null]])
+  assert.equal(ctx.Receipt.parseDate(t), d, t);
 console.log('OK');
