@@ -83,6 +83,7 @@ button:disabled { opacity: .45; cursor: default; }
 .beleg-foot input { text-align: right; font-variant-numeric: tabular-nums; margin-bottom: 0; }
 .beleg-sum, .beleg-check { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 10px; padding: 8px 10px; background: var(--accent-soft); border-radius: 8px; font-size: 14px; }
 .beleg-sum b, .beleg-check b { margin-left: auto; font-variant-numeric: tabular-nums; }
+.beleg-check .tip-note { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; color: var(--muted, inherit); font-size: 13px; }
 .beleg-sum button { flex-basis: 100%; }
 .belege-hint { margin-top: 8px; font-size: 12px; }
 #sumWarn .take { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }

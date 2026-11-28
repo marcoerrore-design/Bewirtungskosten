@@ -38,5 +38,43 @@ Herrengasse 14
 Gesamt 48,20
 inkl. 19% MwSt 7,70`;
 r = parseReceipt(c); console.log(r); assert.equal(r.gross[19], 48.2);
+// Trinkgeld nach der ersten "Summe", aber in der Gesamtsumme enthalten: nicht doppelt zählen
+r = parseReceipt(`Gasthaus Krone
+Marktplatz 1
+80331 München
+12.11.2026
+Summe 50,00
+19% MwSt 7,98 Netto 42,02 Brutto 50,00
+Trinkgeld 5,00
+Gesamt 55,00`);
+assert.equal(r.tip, 5); assert.equal(r.total, 55); assert.equal(r.gross[19], 50); assert.equal(r.gross[0], null);
+// EC-Beleg ohne MwSt: Betrag + Trinkgeld = Gesamt
+r = parseReceipt(`Kartenzahlung girocard
+Betrag EUR 50,00
+Trinkgeld EUR 5,00
+Gesamt EUR 55,00`);
+assert.equal(r.tip, 5); assert.equal(r.gross[19], 50);
+// Zwischensumme, dann Trinkgeld, dann Summe ganz oben gefunden
+r = parseReceipt(`Bistro
+Zwischensumme 40,00
+Trinkgeld 4,00
+zu zahlen 44,00`);
+assert.equal(r.tip, 4); assert.equal(r.gross[19], 40);
+// Trinkgeld nach der Summe (nicht enthalten)
+r = parseReceipt(`Bistro
+Summe 40,00
+Trinkgeld 4,00`);
+assert.equal(r.tip, 4); assert.equal(r.total, 40); assert.equal(r.gross[19], 40);
+// "Summe inkl. Trinkgeld" ist eine Summe, kein Trinkgeld
+r = parseReceipt(`Bistro
+Summe 40,00
+19% MwSt 6,39 Netto 33,61 Brutto 40,00
+Summe inkl. Trinkgeld 45,00`);
+assert.equal(r.tip, 5); assert.equal(r.total, 45); assert.equal(r.gross[19], 40); assert.equal(r.gross[0], null);
+// Trinkgeldvorschläge zählen nicht
+r = parseReceipt(`Bistro
+Summe 40,00
+Trinkgeldvorschlag 10% 4,00`);
+assert.equal(r.tip, null); assert.equal(r.gross[19], 40);
 assert.equal(parseAmount('1.234,56'), 1234.56); assert.equal(parseAmount('12.50'), 12.5);
 console.log('OK');
