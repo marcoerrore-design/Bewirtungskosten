@@ -420,6 +420,10 @@ function updateAmounts() {
     const ok = [food, r2(food + c.tip), r2(food + c.tip + c.fee)].some((v) => Math.abs(v - t) <= 0.05);
     chk.hidden = false;
     chk.innerHTML = `<span>Gesamtsumme laut ${n === 1 ? 'Beleg' : plural(n, 'Beleg', 'Belegen')}</span><b>${eur.format(t)}${ok ? ' ✓' : ''}</b>`;
+    // Speisen allein ergeben schon die Belegsumme: das Trinkgeld kommt obendrauf. Falls es schon enthalten ist, herausrechnen lassen.
+    if (c.tip && Math.abs(food - t) <= 0.05 && food > c.tip * 2)
+      chk.innerHTML += `<small class="tip-note">Trinkgeld ${eur.format(c.tip)} wird zur Belegsumme addiert (zusammen ${eur.format(r2(food + c.tip))}). Ist es schon in der Summe enthalten?
+        <button type="button" class="small" data-act="tipout">Trinkgeld herausrechnen</button></small>`;
     if (!ok) {
       w.hidden = false;
       w.innerHTML = food
@@ -1200,6 +1204,15 @@ function bind() {
     if (b) e.target.value = b.total != null ? num2.format(b.total) : '';
   });
   $('belegSum').addEventListener('click', (e) => { if (e.target.closest('[data-act="pdfall"]')) saveBelegePdf(form.belege); });
+  $('belegCheck').addEventListener('click', (e) => {
+    if (!e.target.closest('[data-act="tipout"]')) return;
+    // Trinkgeld aus dem 0-%-Betrag nehmen, sonst aus dem größten Betrag (dort steckt es bei einer Summe ohne Aufteilung)
+    const tip = amt('aTip');
+    const id = amt('a0') >= tip ? 'a0' : ['a19', 'a7', 'a0'].reduce((m, x) => (amt(x) > amt(m) ? x : m));
+    if (amt(id) < tip) return;
+    $(id).value = r2(amt(id) - tip) ? num2.format(r2(amt(id) - tip)) : '';
+    changed();
+  });
   $('sumWarn').addEventListener('click', (e) => {
     const t = e.target.closest('[data-take]'); if (!t) return;
     const fee = amt('aFee'), tip = amt('aTip');
