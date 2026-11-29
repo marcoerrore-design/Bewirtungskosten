@@ -74,6 +74,10 @@ const TOTAL_KEYS = [
   /\bbar\b|\bec[- ]?karte|kartenzahlung|girocard|visa|mastercard|amex|\bkarte\b|\bbetrag\b/i,
 ];
 const TIP_RE = /trinkgeld|\btip\b|gratuity|\bfooi\b|dricks|drikkepenger|tippi/i;
+// Zeilen wie "Trinkgeldvorschlag 10 %" nennen nur einen Vorschlag, kein gezahltes Trinkgeld
+const TIP_SUGGEST_RE = /vorschlag|empfehlung|empfohlen|suggest/i;
+// Zeilen wie "Summe inkl. Trinkgeld" oder "Total mit Tip" sind eine Gesamtsumme, kein Trinkgeld
+const TIP_TOTAL_RE = /inkl|incl|einschl|\bmit\b|\bsumme\b|\bgesamt|\btotal\b|endbetrag|zu\s*zahlen/i;
 const HEADER_WORDS = /^(rechnung|quittung|beleg|bon|kassenbon|bewirtung|kopie|duplikat|willkommen|herzlich|tisch|table|bedienung|kasse)/i;
 
 const MONTHS = { jan: 1, feb: 2, mär: 3, mae: 3, mar: 3, apr: 4, mai: 5, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, okt: 10, oct: 10, nov: 11, dez: 12, dec: 12 };
@@ -138,12 +142,14 @@ const lookalike = (a, b) => {
 // Gesamtsumme gegenprüfen: Ist sie falsch gelesen (137,66 statt 137,00), steht der richtige Betrag meist noch einmal
 // auf dem Bon (Kartenzahlung, Brutto) und lässt sich aus Netto + Steuer bestätigen.
 // Steht die Summe nicht lesbar neben „Summe“, ist der größte Betrag oft „Gegeben“; dann lieber die Brutto-Summe der MwSt-Aufstellung.
-function checkTotal(total, lines, gross) {
+function checkTotal(total, lines, gross, tip) {
   const all = lines.flatMap(amountsIn);
   const vat = r2((gross[19] || 0) + (gross[7] || 0));
   const vatOk = vat > 0 && (all.filter((x) => near(x, vat, 0.001)).length > 1 || confirmed(vat, all));
   if (total == null) return vatOk ? vat : total;
   if (all.filter((x) => near(x, total, 0.001)).length > 1 || confirmed(total, all)) return total;
+  // Summe = Zwischensumme + Trinkgeld: kein Lesefehler, sondern die Summe inklusive Trinkgeld
+  if (tip != null && all.some((x) => near(x + tip, total, 0.005))) return total;
   const alt = [...new Set(all)].filter((x) => lookalike(total, x) && confirmed(x, all));
   if (alt.length === 1) return alt[0];
   const keyed = lines.some((l) => (TOTAL_KEYS[0].test(l) || TOTAL_KEYS[1].test(l)) && amountsIn(l).some((x) => near(x, total, 0.001)));
@@ -167,21 +173,35 @@ function parseReceipt(text) {
   }
 
   // Trinkgeld
-  for (const l of lines) if (TIP_RE.test(l)) { const a = amountsIn(l); if (a.length) { res.tip = a[a.length - 1]; break; } }
+  let tipIdx = -1, tipTotal = null, tipTotalIdx = -1;
+  lines.forEach((l, i) => {
+    if (!TIP_RE.test(l) || TIP_SUGGEST_RE.test(l)) return;
+    const a = amountsIn(l);
+    if (!a.length) return;
+    if (TIP_TOTAL_RE.test(l)) { if (tipTotal == null) { tipTotal = Math.max(...a); tipTotalIdx = i; } }
+    else if (res.tip == null) { res.tip = a[a.length - 1]; tipIdx = i; }
+  });
 
   // Gesamtsumme
+  let totalIdx = -1;
   outer: for (const re of TOTAL_KEYS) {
     for (let i = lines.length - 1; i >= 0; i--) {
       const l = lines[i];
       if (!re.test(l) || TIP_RE.test(l) || /netto|mwst|ust|steuer|zwischen|rückgeld|gegeben|change/i.test(l)) continue;
       let a = amountsIn(l);
       if (!a.length && lines[i + 1]) a = amountsIn(lines[i + 1]);
-      if (a.length) { res.total = Math.max(...a); break outer; }
+      if (a.length) { res.total = Math.max(...a); totalIdx = i; break outer; }
     }
   }
   if (res.total == null) {
-    const all = lines.flatMap(amountsIn);
+    const all = lines.filter((l) => !TIP_RE.test(l) || TIP_TOTAL_RE.test(l)).flatMap(amountsIn);
     if (all.length) res.total = Math.max(...all);
+  }
+  // "Summe inkl. Trinkgeld": das ist der gezahlte Betrag; ohne eigene Trinkgeld-Zeile ergibt sich das Trinkgeld aus der Differenz
+  let inclLine = false;
+  if (tipTotal != null && (res.total == null || tipTotal > res.total + 0.005)) {
+    if (res.tip == null && res.total != null) { res.tip = r2(tipTotal - res.total); tipIdx = tipTotalIdx; }
+    res.total = tipTotal; totalIdx = tipTotalIdx; inclLine = true;
   }
 
   // MwSt-Aufteilung
@@ -201,11 +221,14 @@ function parseReceipt(text) {
     const g = grossFromVatLine(nums, rate, l);
     if (g != null) res.gross[rate] = g;
   }
-  res.total = checkTotal(res.total, lines, res.gross);
+  res.total = checkTotal(res.total, lines, res.gross, res.tip);
 
   // Fallbacks
-  const base = res.total != null ? r2(res.total - (res.tip && res.total > res.tip * 2 && lines.some((l) => TIP_RE.test(l)) && tipIncluded(lines) ? res.tip : 0)) : null;
-  const known = (res.gross[19] || 0) + (res.gross[7] || 0);
+  const known = r2((res.gross[19] || 0) + (res.gross[7] || 0));
+  const included = res.tip != null && res.total != null && res.total > res.tip * 2 &&
+    (inclLine || tipIncluded(lines, res, known, tipIdx, totalIdx));
+  // Speisen und Getränke = Summe ohne Trinkgeld (das Trinkgeld steht im eigenen Feld und wird dort hinzugerechnet)
+  const base = res.total != null ? r2(res.total - (included ? res.tip : 0)) : null;
   if (base != null) {
     if (!known) res.gross[19] = base;
     else if (base - known > 0.05) res.gross[0] = r2(base - known);
@@ -213,11 +236,19 @@ function parseReceipt(text) {
   return res;
 }
 
-// Wurde das Trinkgeld in die erkannte Summe eingerechnet (Trinkgeld-Zeile vor der Summe)?
-function tipIncluded(lines) {
-  const tipIdx = lines.findIndex((l) => TIP_RE.test(l));
-  const sumIdx = lines.findIndex((l) => TOTAL_KEYS[0].test(l) || TOTAL_KEYS[1].test(l));
-  return tipIdx >= 0 && sumIdx > tipIdx;
+// Ist das Trinkgeld in der erkannten Summe schon enthalten?
+function tipIncluded(lines, res, known, tipIdx, totalIdx) {
+  const { tip, total } = res;
+  // Mit MwSt-Aufteilung entscheiden die Beträge: Aufteilung + Trinkgeld = Summe bzw. Aufteilung = Summe
+  if (known > 0) {
+    if (near(known + tip, total, 0.05)) return true;
+    if (near(known, total, 0.05)) return false;
+  }
+  // Eine Zwischensumme, die zusammen mit dem Trinkgeld die Summe ergibt
+  const sub = lines.some((l, i) => i !== totalIdx && !TIP_RE.test(l) && amountsIn(l).some((a) => near(a + tip, total)));
+  if (sub) return true;
+  // Sonst die Reihenfolge: Trinkgeld-Zeile vor der Summen-Zeile
+  return tipIdx >= 0 && totalIdx > tipIdx;
 }
 
 root.Receipt = { parseReceipt, parseAmount, parseDate, grossFromVatLine };
