@@ -79,6 +79,12 @@ function renderCountry() {
   $('fCountry').innerHTML = COUNTRIES.map((c) => `<option value="${c.code}">${c.code} – ${esc(c.name)}</option>`).join('');
   $('sCountry').innerHTML = $('fCountry').innerHTML;
 }
+// ---------- Alphabetische Sortierung (deutsch: Umlaute, Groß/Klein egal, Zahlen natürlich) ----------
+const collator = new Intl.Collator('de', { sensitivity: 'base', numeric: true });
+const byName = (a, b) => collator.compare(a.name || '', b.name || '');
+const byGuest = (a, b) => byName(a, b) || collator.compare(a.company || '', b.company || '');
+// Liste mit Original-Index (für Löschen/Bearbeiten) alphabetisch sortieren
+const indexed = (arr, cmp, filter = () => true) => arr.map((g, i) => ({ g, i })).filter(({ g }) => filter(g)).sort((a, b) => cmp(a.g, b.g));
 // ---------- Location (bearbeitbares Dropdown) ----------
 const PLACE_TYPES = ['Restaurant', 'Hotel', 'Sonstiges'];
 let locOpen = false, locActive = -1;
@@ -86,7 +92,7 @@ const selectedLocation = () => store.places.find((p) => p.id === form.locationId
 function locItems() {
   const q = $('fLocation').value.trim().toLowerCase();
   const sel = selectedLocation();
-  const sorted = [...store.places].sort((a, b) => a.name.localeCompare(b.name, 'de'));
+  const sorted = [...store.places].sort(byName);
   if (!q || (sel && sel.name.toLowerCase() === q)) return sorted;
   return sorted.filter((p) => `${p.name} ${p.city || ''} ${p.street || ''}`.toLowerCase().includes(q));
 }
@@ -168,9 +174,7 @@ const guestKey = (g) => ((isEmp(g) ? 'm|' : 'k|') + g.name + '|' + (g.company ||
 const hostName = () => (store.hosts.find((h) => h.id === $('fHost').value)?.name || '').toLowerCase();
 function availableGuests(emp) {
   const taken = new Set(form.guests.map(guestKey));
-  return store.guests.map((g, i) => ({ g, i }))
-    .filter(({ g }) => isEmp(g) === emp && !taken.has(guestKey(g)) && !(emp && g.name.toLowerCase() === hostName()))
-    .sort((a, b) => (emp ? 0 : (a.g.company || '').localeCompare(b.g.company || '', 'de')) || a.g.name.localeCompare(b.g.name, 'de'));
+  return indexed(store.guests, byGuest, (g) => isEmp(g) === emp && !taken.has(guestKey(g)) && !(emp && g.name.toLowerCase() === hostName()));
 }
 function renderGuestLists() {
   const fill = (id, emp, word) => {
@@ -186,7 +190,7 @@ function renderGuestLists() {
 }
 function renderChips() {
   $('guestChips').innerHTML = form.guests.length
-    ? form.guests.map((g, i) => `<span class="chip${isEmp(g) ? ' emp-chip' : (g.company ? '' : ' warn-chip')}">${esc(g.name)}${isEmp(g) ? ' <small>Mitarbeiter</small>' : (g.company ? ` <small>${esc(g.company)}</small>` : ' <small>Firma fehlt</small>')}<button type="button" data-i="${i}" aria-label="entfernen">×</button></span>`).join('')
+    ? [...indexed(form.guests, byGuest, (g) => !isEmp(g)), ...indexed(form.guests, byGuest, isEmp)].map(({ g, i }) => `<span class="chip${isEmp(g) ? ' emp-chip' : (g.company ? '' : ' warn-chip')}">${esc(g.name)}${isEmp(g) ? ' <small>Mitarbeiter</small>' : (g.company ? ` <small>${esc(g.company)}</small>` : ' <small>Firma fehlt</small>')}<button type="button" data-i="${i}" aria-label="entfernen">×</button></span>`).join('')
     : '<span class="hint">Noch keine Gäste eingetragen.</span>';
 }
 // Stammdaten in den Einstellungen: jede Liste einzeln aufklappbar (Zustand bleibt beim Neuzeichnen erhalten)
@@ -196,7 +200,7 @@ function renderStamm() {
   const block = (title, kind, items, label) => `
     <details class="card fold" data-fold="${kind}" ${stammOpen.has(kind) ? 'open' : ''}>
       <summary><span><b>${title}</b><small>${items.length} ${items.length === 1 ? 'Eintrag' : 'Einträge'}</small></span></summary>
-      <div class="fold-body">${items.length ? `<ul>${items.map((x, i) => `<li><span>${label(x)}</span><button type="button" class="x" data-kind="${kind}" data-i="${i}" aria-label="löschen">×</button></li>`).join('')}</ul>` : '<p class="hint">Noch keine Einträge.</p>'}</div>
+      <div class="fold-body">${items.length ? `<ul>${items.map(({ g: x, i }) => `<li><span>${label(x)}</span><button type="button" class="x" data-kind="${kind}" data-i="${i}" aria-label="löschen">×</button></li>`).join('')}</ul>` : '<p class="hint">Noch keine Einträge.</p>'}</div>
     </details>`;
   const blockIdx = (title, kind, fold, items, label, extra = '') => `
     <details class="card fold" data-fold="${fold}" ${stammOpen.has(fold) ? 'open' : ''}>
@@ -204,11 +208,11 @@ function renderStamm() {
       <div class="fold-body">${items.length ? `<ul>${items.map(({ g, i }) => `<li><span>${label(g)}</span><span class="li-actions"><button type="button" class="ghost small move" data-move="${i}" title="${isEmp(g) ? 'zu Kunden verschieben' : 'zu Mitarbeitern verschieben'}">⇄ ${isEmp(g) ? 'Kunde' : 'Mitarbeiter'}</button><button type="button" class="x" data-kind="${kind}" data-i="${i}" aria-label="löschen">×</button></span></li>`).join('')}</ul>` : '<p class="hint">Noch keine Einträge.</p>'}${extra ? `<div class="row-actions start mt-s">${extra}</div>` : ''}</div>
     </details>`;
   $('stammLists').innerHTML =
-    block('Locations', 'places', store.places, (p) => `<button type="button" class="linkish" data-edit="${p.id}" title="bearbeiten">${esc(p.name)} ✎</button> <small>${esc(p.zip)} ${esc(p.city)}</small>`) +
-    block('Gastgeber', 'hosts', store.hosts, (h) => `${esc(h.name)} <small>${esc(h.role || '')}</small>`) +
-    blockIdx('Kunden / Geschäftspartner', 'guests', 'kunden', store.guests.map((g, i) => ({ g, i })).filter(({ g }) => !isEmp(g)), (g) => `${esc(g.name)} <small>${esc(g.company || '')}</small>`) +
-    blockIdx('Mitarbeiter', 'guests', 'mitarbeiter', store.guests.map((g, i) => ({ g, i })).filter(({ g }) => isEmp(g)), (g) => `${esc(g.name)} <small>${esc(g.company || '')}</small>`, '<button type="button" class="ghost small" data-add-emp>+ Mitarbeiter hinzufügen</button>') +
-    block('Anlässe', 'occasions', store.occasions, (o) => esc(o));
+    block('Locations', 'places', indexed(store.places, byName), (p) => `<button type="button" class="linkish" data-edit="${p.id}" title="bearbeiten">${esc(p.name)} ✎</button> <small>${esc(p.zip)} ${esc(p.city)}</small>`) +
+    block('Gastgeber', 'hosts', store.hosts.map((g, i) => ({ g, i })), (h) => `${esc(h.name)} <small>${esc(h.role || '')}</small>`) +
+    blockIdx('Kunden / Geschäftspartner', 'guests', 'kunden', indexed(store.guests, byGuest, (g) => !isEmp(g)), (g) => `${esc(g.name)} <small>${esc(g.company || '')}</small>`) +
+    blockIdx('Mitarbeiter', 'guests', 'mitarbeiter', indexed(store.guests, byGuest, isEmp), (g) => `${esc(g.name)} <small>${esc(g.company || '')}</small>`, '<button type="button" class="ghost small" data-add-emp>+ Mitarbeiter hinzufügen</button>') +
+    block('Anlässe', 'occasions', store.occasions.map((g, i) => ({ g, i })), (o) => esc(o));
   const f = store.settings;
   if ($('firmaSum')) $('firmaSum').textContent = [f.company, f.city].filter(Boolean).join(', ') || 'Logo, Name und Adresse';
 }
@@ -243,7 +247,7 @@ function removeLoc(k) {
   changed();
 }
 function renderPlaceNames() {
-  $('placeNames').innerHTML = store.places.map((p) => `<option value="${esc(p.name)}">${esc([p.zip, p.city].filter(Boolean).join(' '))}</option>`).join('');
+  $('placeNames').innerHTML = [...store.places].sort(byName).map((p) => `<option value="${esc(p.name)}">${esc([p.zip, p.city].filter(Boolean).join(' '))}</option>`).join('');
 }
 function onLocKName(k) {
   const p = store.places.find((x) => x.name.toLowerCase() === $(`f${k}Location`).value.trim().toLowerCase());
@@ -309,8 +313,8 @@ function matchSavedPlace(name, zip) {
 }
 
 // ---------- Gäste ----------
-// Für Ausdruck und PDF: erst Kunden, dann Mitarbeiter
-const sortedGuests = () => [...form.guests.filter((g) => !isEmp(g)), ...form.guests.filter(isEmp)];
+// Für Ausdruck und PDF: erst Kunden, dann Mitarbeiter, jeweils alphabetisch
+const sortedGuests = () => [...form.guests.filter((g) => !isEmp(g)).sort(byGuest), ...form.guests.filter(isEmp).sort(byGuest)];
 function pushGuest(g) {
   if (!g) return;
   form.guests.push(isEmp(g) ? { name: g.name, company: g.company || store.settings.company || '', kind: 'mitarbeiter' } : { name: g.name, company: g.company || '' });
@@ -834,7 +838,7 @@ function buildPrint() {
       <tr><th>Gastgeber</th><td>${host ? esc(host.name) + (host.role ? `, ${esc(host.role)}` : '') : '&nbsp;'}</td></tr>
       ${(() => {
         const li = (arr) => `<ol>${arr.map((g) => `<li>${esc(g.name)}${g.company ? ` <span class="p-muted">– ${esc(g.company)}</span>` : ''}</li>`).join('')}</ol>`;
-        const k = form.guests.filter((g) => !isEmp(g)), m = form.guests.filter(isEmp);
+        const all = sortedGuests(), k = all.filter((g) => !isEmp(g)), m = all.filter(isEmp);
         if (!k.length && !m.length) return '<tr><th>Bewirtete Personen</th><td>&nbsp;</td></tr>';
         return (k.length ? `<tr><th>Bewirtete Kunden / Gäste</th><td>${li(k)}</td></tr>` : '') + (m.length ? `<tr><th>Bewirtete Mitarbeiter</th><td>${li(m)}</td></tr>` : '');
       })()}
