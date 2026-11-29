@@ -30,6 +30,13 @@ const DEFAULT_OCCASIONS = [
   'Besprechung mit Lieferanten',
   'Besprechung mit Geschäftspartnern',
 ];
+// Anlässe für interne Bewirtung (nur Mitarbeiter): werden auch in bestehende Stammdaten einmalig ergänzt
+const INTERNAL_OCCASIONS = [
+  'Teamessen / interne Besprechung',
+  'Arbeitsessen bei besonderem Arbeitseinsatz',
+  'Betriebsveranstaltung / Teamevent',
+];
+DEFAULT_OCCASIONS.push(...INTERNAL_OCCASIONS);
 function loadStore() {
   let s = {};
   try { s = JSON.parse(localStorage.getItem(STORE_KEY) || '{}'); } catch {}
@@ -42,6 +49,11 @@ function loadStore() {
   };
 }
 let store = loadStore();
+if (!store.settings.internalOccasions) {
+  for (const o of INTERNAL_OCCASIONS) if (!store.occasions.includes(o)) store.occasions.push(o);
+  store.settings.internalOccasions = true;
+  try { localStorage.setItem(STORE_KEY, JSON.stringify(store)); } catch {}
+}
 const save = () => { try { localStorage.setItem(STORE_KEY, JSON.stringify(store)); } catch {} };
 
 // ---------- Formularzustand ----------
@@ -318,7 +330,7 @@ const sortedGuests = () => [...form.guests.filter((g) => !isEmp(g)).sort(byGuest
 function pushGuest(g) {
   if (!g) return;
   form.guests.push(isEmp(g) ? { name: g.name, company: g.company || store.settings.company || '', kind: 'mitarbeiter' } : { name: g.name, company: g.company || '' });
-  renderChips(); renderGuestLists(); changed();
+  renderChips(); renderGuestLists(); suggestOccasion(); changed();
 }
 async function addGuest(emp = false) {
   const own = store.settings.company || '';
@@ -355,7 +367,7 @@ async function moveGuest(i) {
 function addAllEmployees() {
   const list = availableGuests(true);
   for (const { g } of list) form.guests.push({ name: g.name, company: g.company || store.settings.company || '', kind: 'mitarbeiter' });
-  renderChips(); renderGuestLists(); changed();
+  renderChips(); renderGuestLists(); suggestOccasion(); changed();
   alertStatus(`✓ ${list.length} Mitarbeiter hinzugefügt`);
 }
 
@@ -376,8 +388,24 @@ function calc() {
   // Vorsteuer nur bei inländischen Rechnungen; ausländische USt wird Teil der Kosten.
   const inputTax = foreign ? 0 : vat;
   const base7030 = r2((foreign ? gross : net) - (feeFull ? fee : 0));
-  const deductible = r2(base7030 * 0.7);
-  return { line, tip, fee, feeFull, gross, vat, net, inputTax, base7030, deductible, nonDeductible: r2(base7030 - deductible), foreign };
+  // Nur Mitarbeiter bewirtet (keine Kunden/Geschäftsfreunde): interne Bewirtung, voll abzugsfähig (R 4.10 Abs. 7 EStR).
+  // Sobald ein Geschäftsfreund dabei ist, gilt die 70-%-Grenze für alle Teilnehmer, auch für die Mitarbeiter.
+  const internal = isInternal();
+  const rate = internal ? 1 : 0.7;
+  const deductible = r2(base7030 * rate);
+  const persons = form.guests.length + ($('fHostAttends').checked && $('fHost').value ? 1 : 0);
+  return { line, tip, fee, feeFull, gross, vat, net, inputTax, base7030, deductible, nonDeductible: r2(base7030 - deductible), foreign, internal, rate, persons };
+}
+// Interne Bewirtung (Teamessen): mindestens eine bewirtete Person und ausschließlich Mitarbeiter. Der Gastgeber gehört zum eigenen Unternehmen.
+const isInternal = () => form.guests.length > 0 && form.guests.every(isEmp);
+const LST_LIMIT = 110;
+// Hinweise zur Lohn- und Umsatzsteuer bei interner Bewirtung; ändern die Berechnung nicht.
+function internalHints(c) {
+  if (!c.internal) return [];
+  const per = c.persons ? r2(c.gross / c.persons) : 0;
+  const out = ['Interne Bewirtung (nur Mitarbeiter): Die Aufwendungen sind zu 100 % als Betriebsausgabe abzugsfähig. Die 70-%-Grenze des § 4 Abs. 5 Satz 1 Nr. 2 EStG gilt nur für die Bewirtung von Geschäftsfreunden (R 4.10 Abs. 7 EStR).'];
+  if (per) out.push(`Lohnsteuer: Kosten je Teilnehmer ${eur.format(per)}${per > LST_LIMIT ? `, also über ${LST_LIMIT} €` : ''}. Bei Betriebsveranstaltungen bleiben bis ${LST_LIMIT} € je Teilnehmer steuerfrei (§ 19 Abs. 1 Satz 1 Nr. 1a EStG); Arbeitsessen aus besonderem Anlass sind bis 60 € steuerfreie Aufmerksamkeiten (R 19.6 Abs. 2 LStR). Darüber hinaus kann Arbeitslohn vorliegen, bei Betriebsveranstaltungen über ${LST_LIMIT} € entfällt zudem der Vorsteuerabzug (Abschn. 1.8 Abs. 4 UStAE). Bitte mit der Steuerberatung klären.`);
+  return out;
 }
 function vmaNow() {
   return window.Vma ? Vma.compute({ country: $('fCountry').value, city: $('fCity').value, date: $('fDate').value, meal: $('fMeal').value }) : null;
@@ -406,8 +434,11 @@ function updateAmounts() {
   $('split').innerHTML = `
     ${c.foreign ? '<p class="hint">Ausländische Rechnung: Die ausländische Umsatzsteuer ist hier nicht als Vorsteuer abziehbar und wird den Kosten zugerechnet.</p>' : ''}
     <div><span>Vorsteuer</span><b>${eur.format(c.inputTax)}</b></div>
-    <div><span>Betriebsausgabe abzugsfähig (70 %)</span><b>${eur.format(c.deductible)}</b></div>
-    <div><span>nicht abzugsfähig (30 %)</span><b>${eur.format(c.nonDeductible)}</b></div>
+    ${c.internal
+      ? `<p class="hint internal-hint"><b>Interne Bewirtung – 100 % abzugsfähig.</b> Es sind nur Mitarbeiter eingetragen (Teamessen), daher keine 70/30-Aufteilung.</p>
+    <div><span>Betriebsausgabe voll abzugsfähig (100 %)</span><b>${eur.format(c.deductible)}</b></div>`
+      : `<div><span>Betriebsausgabe abzugsfähig (70 %)</span><b>${eur.format(c.deductible)}</b></div>
+    <div><span>nicht abzugsfähig (30 %)</span><b>${eur.format(c.nonDeductible)}</b></div>`}
     ${c.feeFull && c.fee ? `<div><span>Bankgebühr, voll abzugsfähig</span><b>${eur.format(c.fee)}</b></div>` : ''}
     ${vmaHtml()}`;
   // Abgleich mit der Gesamtsumme der Belege
@@ -833,7 +864,7 @@ function buildPrint() {
     <header class="p-head">
       ${store.settings.logo || company ? `<div class="p-firm">${store.settings.logo ? `<img class="p-logo" src="${store.settings.logo}" alt="">` : ''}${company ? `<div class="p-company">${esc(company)}</div>${companyLines().map((l) => `<div class="p-addr">${esc(l)}</div>`).join('')}` : ''}</div>` : ''}
       <div><h1>Bewirtungskosten-Abrechnung</h1>
-      <div class="p-law">Angaben zum Nachweis der Höhe und der betrieblichen Veranlassung von Bewirtungsaufwendungen (§ 4 Abs. 5 Satz 1 Nr. 2 EStG)</div></div>
+      <div class="p-law">${esc(lawText(c))}</div></div>
     </header>
     <table class="p-facts">
       <tr><th>Tag der Bewirtung</th><td>${esc([deDateLong($('fDate').value), $('fMeal').value].filter(Boolean).join(' – ')) || '&nbsp;'}</td></tr>
@@ -864,11 +895,15 @@ function buildPrint() {
     </table>
     <table class="p-split">
       <tr><td>Vorsteuer${c.foreign ? ' (ausländische Rechnung, kein Vorsteuerabzug)' : ''}</td><td>${eur.format(c.inputTax)}</td></tr>
-      <tr><td>Betriebsausgabe, abzugsfähig (70 % von ${num2.format(c.base7030)})</td><td>${eur.format(c.deductible)}</td></tr>
-      <tr><td>Betriebsausgabe, nicht abzugsfähig (30 %)</td><td>${eur.format(c.nonDeductible)}</td></tr>
+      ${c.internal
+        ? `<tr class="p-internal"><td>Interne Bewirtung – 100 % abzugsfähig</td><td></td></tr>
+      <tr><td>Betriebsausgabe, voll abzugsfähig (100 % von ${num2.format(c.base7030)})</td><td>${eur.format(c.deductible)}</td></tr>`
+        : `<tr><td>Betriebsausgabe, abzugsfähig (70 % von ${num2.format(c.base7030)})</td><td>${eur.format(c.deductible)}</td></tr>
+      <tr><td>Betriebsausgabe, nicht abzugsfähig (30 %)</td><td>${eur.format(c.nonDeductible)}</td></tr>`}
       ${c.feeFull && c.fee ? `<tr><td>Auslandseinsatzentgelt als Bankgebühr, voll abzugsfähig</td><td>${eur.format(c.fee)}</td></tr>` : ''}
     </table>
     <p class="p-note">${esc(noteText(c))}</p>
+    ${internalHints(c).map((h) => `<p class="p-note">${esc(h)}</p>`).join('')}
 
     <div class="p-sign">
       <div class="p-sign-field"><div class="p-sign-val">${esc($('fSignPlace').value)}${$('fSignPlace').value && $('fSignDate').value ? ', ' : ''}${esc(deDate($('fSignDate').value))}</div><div class="p-line">Ort, Datum</div></div>
@@ -885,6 +920,12 @@ function buildPrint() {
 }
 const PAGES_URL = 'https://marcoerrore-design.github.io/Bewirtungskosten/';
 const inPreview = (() => { try { return window.self !== window.top; } catch { return true; } })();
+// Untertitel der Abrechnung
+function lawText(c) {
+  return c.internal
+    ? 'Interne Bewirtung von Mitarbeitern (Teamessen): Nachweis der Höhe und der betrieblichen Veranlassung. Keine Abzugsbeschränkung nach § 4 Abs. 5 Satz 1 Nr. 2 EStG (R 4.10 Abs. 7 EStR).'
+    : 'Angaben zum Nachweis der Höhe und der betrieblichen Veranlassung von Bewirtungsaufwendungen (§ 4 Abs. 5 Satz 1 Nr. 2 EStG)';
+}
 // Text unter den Beträgen
 function noteText(c) {
   const n = form.belege.length;
@@ -930,6 +971,8 @@ function pdfData() {
     occasion: [$('fOccasion').value, $('fOccasionNote').value.trim()].filter(Boolean).join(' – '),
     calc: c,
     note: noteText(c),
+    law: lawText(c),
+    hints: internalHints(c),
     signPlaceDate, signature: form.signature, pages: anlagen(p.name),
     vma: (() => { const v = vmaNow(); if (v && v.rate) v.placeLabel = vmaPlace(v.rate); if (v) { v.city = p.city; v.countryFull = country ? country.name : p.country; } return v; })(),
     fileName: `Bewirtungskosten-Abrechnung_${$('fDate').value || todayIso()}${p.name ? '_' + safeName(p.name) : ''}.pdf`,
@@ -1283,7 +1326,7 @@ function bind() {
   });
   $('guestChips').addEventListener('click', (e) => {
     const b = e.target.closest('button[data-i]'); if (!b) return;
-    form.guests.splice(Number(b.dataset.i), 1); renderChips(); renderGuestLists(); changed();
+    form.guests.splice(Number(b.dataset.i), 1); renderChips(); renderGuestLists(); suggestOccasion(); changed();
   });
   $('btnAddOccasion').onclick = async () => {
     const v = await ask('Anlass hinzufügen', [{ label: 'Anlass', required: true }]);
@@ -1297,6 +1340,7 @@ function bind() {
     el.addEventListener('blur', () => { const n = parseAmount(el.value); el.value = Number.isFinite(n) && el.value.trim() ? num2.format(n) : ''; updateAmounts(); });
   });
   $('fFeeFull').addEventListener('change', updateAmounts);
+  $('fOccasion').addEventListener('change', () => { form.autoOccasion = false; });
 
   for (const [id, k] of [['sCompany', 'company'], ['sStreet', 'street'], ['sZip', 'zip'], ['sCity', 'city'], ['sCountry', 'country']]) {
     $(id).addEventListener('change', () => { store.settings[k] = $(id).value.trim(); save(); renderStamm(); });
@@ -1375,6 +1419,17 @@ function isEmptyReport(r) {
   return !r.belege.length && !r.guests.length && !r.signature && !r.fields.fDate && !r.fields.fLocation && !r.summary.gross && !r.fields.fOccasion;
 }
 function syncSignPlace() { $('fSignPlace').value = $('fCity').value.trim(); }
+// Teamessen: Bei reinen Mitarbeiter-Bewirtungen einen internen Anlass vorschlagen, solange keiner gewählt ist.
+// Kommt danach ein Kunde dazu, wird der automatisch gesetzte Anlass wieder entfernt.
+function suggestOccasion() {
+  const sel = $('fOccasion'), auto = INTERNAL_OCCASIONS[0];
+  if (isInternal() && !sel.value) {
+    if (!store.occasions.includes(auto)) { store.occasions.push(auto); save(); renderOccasions(); }
+    sel.value = auto; form.autoOccasion = true;
+  } else if (!isInternal() && form.autoOccasion && sel.value === auto) {
+    sel.value = ''; form.autoOccasion = false;
+  }
+}
 function changed() {
   syncSignPlace();
   updateAmounts();
