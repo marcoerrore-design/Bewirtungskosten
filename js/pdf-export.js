@@ -38,7 +38,7 @@ async function build(d) {
   y = Math.max(M, ry + 4);
   doc.setFont('helvetica', 'bold'); doc.setFontSize(18); ink(); doc.text('Bewirtungskosten-Abrechnung', M, y + 2); y += 8;
   doc.setFont('helvetica', 'normal'); doc.setFontSize(8.5); muted();
-  const law = doc.splitTextToSize('Angaben zum Nachweis der Höhe und der betrieblichen Veranlassung von Bewirtungsaufwendungen (§ 4 Abs. 5 Satz 1 Nr. 2 EStG)', R - M);
+  const law = doc.splitTextToSize(d.law || 'Angaben zum Nachweis der Höhe und der betrieblichen Veranlassung von Bewirtungsaufwendungen (§ 4 Abs. 5 Satz 1 Nr. 2 EStG)', R - M);
   doc.text(law, M, y); y += law.length * 3.6 + 1;
   line(y, 0.6, 0); y += 6;
 
@@ -97,14 +97,26 @@ async function build(d) {
   doc.setFont('helvetica', 'normal'); doc.setFontSize(9.5);
   const split = [
     [`Vorsteuer${c.foreign ? ' (ausländische Rechnung, kein Vorsteuerabzug)' : ''}`, c.inputTax],
-    [`Betriebsausgabe, abzugsfähig (70 % von ${nf.format(c.base7030)})`, c.deductible],
-    ['Betriebsausgabe, nicht abzugsfähig (30 %)', c.nonDeductible],
   ];
+  if (c.internal) {
+    split.push([`Betriebsausgabe, voll abzugsfähig (100 % von ${nf.format(c.base7030)})`, c.deductible]);
+  } else {
+    split.push([`Betriebsausgabe, abzugsfähig (70 % von ${nf.format(c.base7030)})`, c.deductible], ['Betriebsausgabe, nicht abzugsfähig (30 %)', c.nonDeductible]);
+  }
   if (c.feeFull && c.fee) split.push(['Auslandseinsatzentgelt als Bankgebühr, voll abzugsfähig', c.fee]);
+  if (c.internal) {
+    // Deutlich sichtbarer Hinweis statt 70/30-Aufteilung
+    doc.setFillColor(230, 244, 234); doc.setDrawColor(30, 120, 60); doc.setLineWidth(0.3);
+    doc.rect(M, y - 4.6, R - M, 7, 'FD');
+    doc.setFont('helvetica', 'bold'); doc.setTextColor(30, 100, 50);
+    doc.text('Interne Bewirtung – 100 % abzugsfähig', M + 2, y);
+    y += 7; doc.setFont('helvetica', 'normal'); ink();
+  }
   for (const [l, v] of split) { doc.text(l, M, y); doc.text(money(v), R, y, { align: 'right' }); y += 5; }
 
   y += 3; doc.setFontSize(8.8); muted();
   const note = doc.splitTextToSize(d.note, R - M); doc.text(note, M, y); y += note.length * 3.8;
+  for (const h of d.hints || []) { y += 1.5; const t = doc.splitTextToSize(h, R - M); doc.text(t, M, y); y += t.length * 3.8; }
 
   // Unterschrift
   y = Math.max(y + 18, 238);
