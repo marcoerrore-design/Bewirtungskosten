@@ -228,7 +228,7 @@ function renderStamm() {
   const f = store.settings;
   if ($('firmaSum')) $('firmaSum').textContent = [f.company, f.city].filter(Boolean).join(', ') || 'Logo, Name und Adresse';
 }
-function renderAll() { updateLocState(); renderHosts(); renderOccasions(); renderGuestLists(); renderChips(); renderStamm(); }
+function renderAll() { updateLocState(); for (const k of EXTRA) updateLocStateK(k); renderHosts(); renderOccasions(); renderGuestLists(); renderChips(); renderStamm(); }
 
 // ---------- Ort / PLZ ----------
 function placeFromFields() {
@@ -250,6 +250,7 @@ function syncLocBoxes(open = {}) {
   const on3 = on2 && (!!open[3] || hasPlaceK(3) || !$('loc3Box').hidden && open[3] !== false);
   $('loc2Box').hidden = !on2; $('btnLoc2Add').hidden = on2;
   $('loc3Box').hidden = !on3; $('btnLoc3Add').hidden = !on2 || on3;
+  for (const k of EXTRA) updateLocStateK(k);
 }
 function clearLoc(k) { for (const key of LOC_KEYS) $(`f${k}${key}`).value = ''; }
 function removeLoc(k) {
@@ -272,6 +273,31 @@ async function onLocKZip(k) {
   const cc = $('fCountry').value, z = $(`f${k}Zip`).value, city = $(`f${k}City`);
   if (!isComplete(cc, z) || city.value.trim()) return;
   try { const cities = await lookup(cc, z); if (cities[0] && !city.value.trim()) { city.value = cities[0]; changed(); } } catch {}
+}
+// gespeicherte Location zum Namen der 2./3. Location (gleicher Name, bei Ort auch gleicher Ort)
+function savedPlaceK(k) {
+  const q = placeKFromFields(k);
+  if (!q.name) return null;
+  const same = store.places.filter((x) => x.name.toLowerCase() === q.name.toLowerCase());
+  return same.find((x) => (x.city || '') === q.city) || (same.length === 1 ? same[0] : null);
+}
+function updateLocStateK(k) {
+  const p = savedPlaceK(k), name = $(`f${k}Location`).value.trim();
+  $(`btnSavePlace${k}`).textContent = p ? 'Änderungen speichern' : 'Location speichern';
+  $(`loc${k}State`).textContent = p ? '✓ Gespeicherte Location' : (name ? 'Neue Location – mit „Location speichern“ in die Liste aufnehmen.' : '');
+}
+async function savePlaceK(k) {
+  const q = placeKFromFields(k), country = $('fCountry').value;
+  if (!q.name) { alertStatus(`Bitte zuerst einen Namen bei der ${k}. Location eintragen.`); $(`f${k}Location`).focus(); return; }
+  if (!q.city && q.zip && isComplete(country, q.zip)) { q.city = (await lookup(country, q.zip))[0] || ''; $(`f${k}City`).value = q.city; }
+  let existing = savedPlaceK(k);
+  const isNew = !existing;
+  if (existing) Object.assign(existing, { name: q.name, street: q.street, zip: q.zip, city: q.city });
+  else { existing = { id: uid(), type: 'Restaurant', country, ...q }; store.places.push(existing); }
+  remember(existing.country || country, q.zip, q.city);
+  save(); renderStamm();
+  updateLocStateK(k);
+  alertStatus(isNew ? `✓ „${q.name}“ in die Location-Liste aufgenommen` : `✓ „${q.name}“ aktualisiert`);
 }
 const placeLine = (p) => [p.street, [p.zip, p.city].filter(Boolean).join(' ')].filter(Boolean).join(', ');
 function fillPlace(p) {
@@ -1292,7 +1318,9 @@ function bind() {
   for (const k of EXTRA) {
     $(`btnLoc${k}Add`).onclick = () => { syncLocBoxes({ [k]: true }); $(`f${k}Location`).focus(); };
     $(`btnLoc${k}Del`).onclick = () => removeLoc(k);
-    $(`f${k}Location`).addEventListener('change', () => { onLocKName(k); changed(); });
+    $(`f${k}Location`).addEventListener('change', () => { onLocKName(k); updateLocStateK(k); changed(); });
+    for (const key of LOC_KEYS) $(`f${k}${key}`).addEventListener('input', () => updateLocStateK(k));
+    $(`btnSavePlace${k}`).onclick = () => savePlaceK(k);
     $(`f${k}Zip`).addEventListener('input', () => onLocKZip(k));
   }
   $('btnDelPlace').onclick = () => { if (form.locationId) deleteLocation(form.locationId); };
