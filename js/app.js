@@ -228,7 +228,7 @@ function renderStamm() {
   const f = store.settings;
   if ($('firmaSum')) $('firmaSum').textContent = [f.company, f.city].filter(Boolean).join(', ') || 'Logo, Name und Adresse';
 }
-function renderAll() { updateLocState(); renderHosts(); renderOccasions(); renderGuestLists(); renderChips(); renderStamm(); }
+function renderAll() { updateLocState(); for (const k of EXTRA) updateLocStateK(k); renderHosts(); renderOccasions(); renderGuestLists(); renderChips(); renderStamm(); }
 
 // ---------- Ort / PLZ ----------
 function placeFromFields() {
@@ -250,11 +250,12 @@ function syncLocBoxes(open = {}) {
   const on3 = on2 && (!!open[3] || hasPlaceK(3) || !$('loc3Box').hidden && open[3] !== false);
   $('loc2Box').hidden = !on2; $('btnLoc2Add').hidden = on2;
   $('loc3Box').hidden = !on3; $('btnLoc3Add').hidden = !on2 || on3;
+  for (const k of EXTRA) updateLocStateK(k);
 }
-function clearLoc(k) { for (const key of LOC_KEYS) $(`f${k}${key}`).value = ''; }
+function clearLoc(k) { for (const key of LOC_KEYS) $(`f${k}${key}`).value = ''; $(`f${k}PlaceType`).value = 'Restaurant'; }
 function removeLoc(k) {
   // 2. entfernen: die 3. rückt nach
-  if (k === 2 && hasPlaceK(3)) { for (const key of LOC_KEYS) $(`f2${key}`).value = $(`f3${key}`).value; clearLoc(3); syncLocBoxes({ 3: false }); }
+  if (k === 2 && hasPlaceK(3)) { for (const key of [...LOC_KEYS, 'PlaceType']) $(`f2${key}`).value = $(`f3${key}`).value; clearLoc(3); syncLocBoxes({ 3: false }); }
   else { clearLoc(k); syncLocBoxes({ [k]: false, ...(k === 2 ? { 3: false } : {}) }); }
   changed();
 }
@@ -264,6 +265,7 @@ function renderPlaceNames() {
 function onLocKName(k) {
   const p = store.places.find((x) => x.name.toLowerCase() === $(`f${k}Location`).value.trim().toLowerCase());
   if (!p) return;
+  $(`f${k}PlaceType`).value = p.type || 'Restaurant';
   if (!$(`f${k}Street`).value) $(`f${k}Street`).value = p.street || '';
   if (!$(`f${k}Zip`).value) $(`f${k}Zip`).value = p.zip || '';
   if (!$(`f${k}City`).value) $(`f${k}City`).value = p.city || '';
@@ -272,6 +274,32 @@ async function onLocKZip(k) {
   const cc = $('fCountry').value, z = $(`f${k}Zip`).value, city = $(`f${k}City`);
   if (!isComplete(cc, z) || city.value.trim()) return;
   try { const cities = await lookup(cc, z); if (cities[0] && !city.value.trim()) { city.value = cities[0]; changed(); } } catch {}
+}
+// gespeicherte Location zum Namen der 2./3. Location (gleicher Name, bei Ort auch gleicher Ort)
+function savedPlaceK(k) {
+  const q = placeKFromFields(k);
+  if (!q.name) return null;
+  const same = store.places.filter((x) => x.name.toLowerCase() === q.name.toLowerCase());
+  return same.find((x) => (x.city || '') === q.city) || (same.length === 1 ? same[0] : null);
+}
+function updateLocStateK(k) {
+  const p = savedPlaceK(k), name = $(`f${k}Location`).value.trim();
+  $(`btnSavePlace${k}`).textContent = p ? 'Änderungen speichern' : 'Location speichern';
+  $(`loc${k}State`).textContent = p ? '✓ Gespeicherte Location' : (name ? 'Neue Location – mit „Location speichern“ in die Liste aufnehmen.' : '');
+}
+async function savePlaceK(k) {
+  const q = placeKFromFields(k), country = $('fCountry').value;
+  if (!q.name) { alertStatus(`Bitte zuerst einen Namen bei der ${k}. Location eintragen.`); $(`f${k}Location`).focus(); return; }
+  if (!q.city && q.zip && isComplete(country, q.zip)) { q.city = (await lookup(country, q.zip))[0] || ''; $(`f${k}City`).value = q.city; }
+  let existing = savedPlaceK(k);
+  const isNew = !existing;
+  const type = $(`f${k}PlaceType`).value;
+  if (existing) Object.assign(existing, { type, name: q.name, street: q.street, zip: q.zip, city: q.city });
+  else { existing = { id: uid(), type, country, ...q }; store.places.push(existing); }
+  remember(existing.country || country, q.zip, q.city);
+  save(); renderStamm();
+  updateLocStateK(k);
+  alertStatus(isNew ? `✓ „${q.name}“ in die Location-Liste aufgenommen` : `✓ „${q.name}“ aktualisiert`);
 }
 const placeLine = (p) => [p.street, [p.zip, p.city].filter(Boolean).join(' ')].filter(Boolean).join(', ');
 function fillPlace(p) {
@@ -1039,6 +1067,7 @@ let sig;
 function resetForm() {
   form = freshForm();
   for (const id of ['fDate', 'fLocation', 'fStreet', 'fZip', 'fCity', 'f2Location', 'f2Street', 'f2Zip', 'f2City', 'f3Location', 'f3Street', 'f3Zip', 'f3City', 'fOccasionNote', 'a19', 'a7', 'a0', 'aTip', 'aFee']) $(id).value = '';
+  for (const k of EXTRA) $(`f${k}PlaceType`).value = 'Restaurant';
   syncLocBoxes({ 2: false, 3: false });
   $('fPlaceType').value = 'Restaurant'; $('fMeal').value = ''; $('fCountry').value = 'DE'; $('fOccasion').value = '';
   $('fSignPlace').value = ''; $('fSignDate').value = todayIso();
@@ -1292,7 +1321,9 @@ function bind() {
   for (const k of EXTRA) {
     $(`btnLoc${k}Add`).onclick = () => { syncLocBoxes({ [k]: true }); $(`f${k}Location`).focus(); };
     $(`btnLoc${k}Del`).onclick = () => removeLoc(k);
-    $(`f${k}Location`).addEventListener('change', () => { onLocKName(k); changed(); });
+    $(`f${k}Location`).addEventListener('change', () => { onLocKName(k); updateLocStateK(k); changed(); });
+    for (const key of LOC_KEYS) $(`f${k}${key}`).addEventListener('input', () => updateLocStateK(k));
+    $(`btnSavePlace${k}`).onclick = () => savePlaceK(k);
     $(`f${k}Zip`).addEventListener('input', () => onLocKZip(k));
   }
   $('btnDelPlace').onclick = () => { if (form.locationId) deleteLocation(form.locationId); };
@@ -1393,7 +1424,7 @@ function bind() {
 }
 
 // ---------- Abrechnungen speichern (IndexedDB) ----------
-const FIELD_IDS = ['fDate', 'fPlaceType', 'fMeal', 'fLocation', 'fStreet', 'fCountry', 'fZip', 'fCity', 'f2Location', 'f2Street', 'f2Zip', 'f2City', 'f3Location', 'f3Street', 'f3Zip', 'f3City', 'fHost', 'fOccasion', 'fOccasionNote',
+const FIELD_IDS = ['fDate', 'fPlaceType', 'fMeal', 'fLocation', 'fStreet', 'fCountry', 'fZip', 'fCity', 'f2PlaceType', 'f2Location', 'f2Street', 'f2Zip', 'f2City', 'f3PlaceType', 'f3Location', 'f3Street', 'f3Zip', 'f3City', 'fHost', 'fOccasion', 'fOccasionNote',
   'a19', 'a7', 'a0', 'aTip', 'aFee', 'fSignPlace', 'fSignDate'];
 const CHECK_IDS = ['fHostAttends', 'fFeeFull'];
 const CUR_KEY = 'bewirtung.currentReport';
