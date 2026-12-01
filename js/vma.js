@@ -1,6 +1,7 @@
 // Kürzung des Verpflegungsmehraufwands bei Mahlzeitengestellung (§ 9 Abs. 4a Satz 8 EStG).
 // Frühstück (und Brunch) 20 %, Mittag- und Abendessen je 40 % der vollen Tagespauschale (24 h)
 // des Landes bzw. Ortes, an dem die Mahlzeit stattfindet. Die Kürzung gilt auch an An- und Abreisetagen.
+// Getränke allein (Kaffee, Wasser, Softdrinks, Alkohol) sind keine Mahlzeit: keine Kürzung.
 (function (root) {
 'use strict';
 // Beträge in €: full = 24 h, partial = An-/Abreisetag bzw. mehr als 8 h, night = Übernachtungspauschale
@@ -28,7 +29,16 @@ const RATES = {
     },
   },
 };
-const SHARE = { 'Frühstück': 0.2, 'Brunch': 0.2, 'Mittagessen': 0.4, 'Abendessen': 0.4 };
+const SHARE = { 'Frühstück': 0.2, 'Brunch': 0.2, 'Mittagessen': 0.4, 'Abendessen': 0.4, 'Getränke': 0 };
+const DRINKS = 'Getränke';
+// Seit 01.01.2026 gilt für Speisen in der Gastronomie dauerhaft 7 %, Getränke bleiben bei 19 %.
+// Ein inländischer Beleg ab 2026 nur mit 19 % deutet daher auf eine reine Getränkebewirtung hin.
+const FOOD_7_SINCE = 2026;
+function drinksOnlyByTax({ country, date, gross }) {
+  const year = date ? Number(String(date).slice(0, 4)) : new Date().getFullYear();
+  const g = gross || {};
+  return (country || 'DE') === 'DE' && year >= FOOD_7_SINCE && (g[19] || 0) > 0 && !(g[7] || 0);
+}
 const norm = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z]/g, '');
 const r2 = (n) => Math.round(n * 100) / 100;
 
@@ -56,6 +66,7 @@ function compute({ country, city, date, meal }) {
   const rate = rateFor(country || 'DE', city, year);
   const share = SHARE[meal];
   if (!rate) return { ok: false, reason: 'Für dieses Land ist keine Pauschale hinterlegt.' };
+  if (meal === DRINKS) return { ok: true, rate, meal, mealKind: DRINKS, drinksOnly: true, share: 0, cut: 0, restFull: rate.full, restPartial: rate.partial };
   if (!share) return { ok: false, rate, reason: 'Bitte unter „Tag und Ort“ die Mahlzeit auswählen.' };
   const mealKind = meal === 'Brunch' ? 'Frühstück' : meal;
   const cut = r2(rate.full * share);
@@ -67,5 +78,5 @@ function compute({ country, city, date, meal }) {
   };
 }
 
-root.Vma = { RATES, rateFor, compute };
+root.Vma = { RATES, DRINKS, rateFor, compute, drinksOnlyByTax };
 })(typeof window !== 'undefined' ? window : globalThis);

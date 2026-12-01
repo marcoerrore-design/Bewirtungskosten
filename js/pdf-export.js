@@ -168,7 +168,7 @@ async function build(d) {
     fact(extra.length ? '1. Ort der Mahlzeit' : 'Ort der Mahlzeit', [p.name, p.street, [p.zip, p.city].filter(Boolean).join(' ') + (v.countryFull ? ', ' + v.countryFull : '')].filter((x) => x && x.trim()), true);
     extra.forEach((q, i) => fact(`${i + 2}. Ort der Mahlzeit`, [q.name, q.street, [q.zip, q.city].filter(Boolean).join(' ')].filter((x) => x && x.trim()), true));
     if (v.rate) fact('Maßgebliche Pauschale', [`${v.placeLabel} (Stand ${v.rate.year})`]);
-    fact('Mahlzeit', [v.meal ? (v.meal === 'Brunch' ? 'Brunch (wird als Frühstück gekürzt)' : v.meal) : 'nicht angegeben']);
+    fact('Mahlzeit', [v.meal ? (v.meal === 'Brunch' ? 'Brunch (wird als Frühstück gekürzt)' : v.drinksOnly ? 'Nur Getränke (keine Mahlzeit)' : v.meal) : 'nicht angegeben']);
 
     if (!v.ok) {
       y += 2; doc.setFont('helvetica', 'bold'); doc.setTextColor(161, 92, 0);
@@ -186,9 +186,9 @@ async function build(d) {
       };
       row('Tagespauschale bei 24 Stunden Abwesenheit', money(v.rate.full));
       row('Pauschale An-/Abreisetag bzw. mehr als 8 Stunden', money(v.rate.partial));
-      row(`Kürzungssatz ${v.mealKind}`, `${v.share * 100} % der Tagespauschale (24 h)`);
+      row(`Kürzungssatz ${v.mealKind}`, v.drinksOnly ? '0 % (Getränke sind keine Mahlzeit)' : `${v.share * 100} % der Tagespauschale (24 h)`);
       y -= 1.6; line(y, 0.4, 0); y += 4.8;
-      row(`Kürzung Verpflegungsmehraufwand (${v.mealKind})`, money(v.cut), true, false);
+      row(v.drinksOnly ? 'Keine Kürzung Verpflegungsmehraufwand (nur Getränke)' : `Kürzung Verpflegungsmehraufwand (${v.mealKind})`, money(v.cut), true, false);
       y += 3;
       doc.setFont('helvetica', 'normal'); doc.setFontSize(9.5); muted();
       const rest = [
@@ -220,6 +220,7 @@ async function build(d) {
     y += 4; doc.setFontSize(8.8); muted(); doc.setFont('helvetica', 'normal');
     const hints = [
       'Die Kürzung beträgt für ein Frühstück 20 % und für ein Mittag- oder Abendessen je 40 % der Pauschale für eine 24-stündige Abwesenheit an dem Ort, an dem die Mahlzeit stattfindet. Sie gilt auch an An- und Abreisetagen.',
+      'Getränke allein (z. B. Kaffee, Wasser, Softdrinks oder alkoholische Getränke) gelten nicht als Mahlzeit und führen zu keiner Kürzung.',
       'Werden an einem Reisetag mehrere Mahlzeiten gestellt, werden die Kürzungen addiert. Die Verpflegungspauschale des Tages kann dadurch höchstens auf 0,00 € sinken.',
       'Grundlage: ' + (v.rate && v.rate.country !== 'DE' ? 'BMF-Schreiben vom 05.12.2025 zu den Pauschbeträgen für Auslandsdienstreisen ab 01.01.2026' : '§ 9 Abs. 4a EStG (Inlandspauschalen)') + '.' + (v.rate && !v.rate.exact ? ` Für das Jahr der Bewirtung ist noch keine Tabelle hinterlegt, verwendet wurden die Werte ${v.rate.year}.` : ''),
     ];
