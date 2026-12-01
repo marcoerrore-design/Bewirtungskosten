@@ -446,7 +446,10 @@ function vmaHtml() {
   const v = vmaNow();
   if (!v) return '';
   if (!v.ok) return `<p class="hint vma-hint">Kürzung Verpflegungsmehraufwand: ${esc(v.reason)}</p>`;
-  return `<div class="vma"><span>Kürzung Verpflegungsmehraufwand<small>${esc(v.mealKind)} ${v.share * 100} % von ${eur.format(v.rate.full)} (${esc(vmaPlace(v.rate))})</small></span><b>− ${eur.format(v.cut)}</b></div>`;
+  if (v.drinksOnly) return `<div class="vma"><span>Kürzung Verpflegungsmehraufwand<small>Nur Getränke: keine Mahlzeit, daher keine Kürzung</small></span><b>${eur.format(0)}</b></div>`;
+  const drinksHint = Vma.drinksOnlyByTax({ country: $('fCountry').value, date: $('fDate').value, gross: { 19: amt('a19'), 7: amt('a7') } })
+    ? '<p class="hint vma-hint">Auf dem Beleg steht nur 19 % (Getränke), kein 7-%-Anteil für Speisen. Wurden nur Getränke bestellt, bitte unter „Mahlzeit“ „Nur Getränke“ wählen: dann entfällt die Kürzung.</p>' : '';
+  return drinksHint + `<div class="vma"><span>Kürzung Verpflegungsmehraufwand<small>${esc(v.mealKind)} ${v.share * 100} % von ${eur.format(v.rate.full)} (${esc(vmaPlace(v.rate))})</small></span><b>− ${eur.format(v.cut)}</b></div>`;
 }
 function updateAmounts() {
   const c = calc();
@@ -806,14 +809,6 @@ async function runOcr(list) {
 function applyParsed(r) {
   const found = [];
   if (r.date) { $('fDate').value = r.date; found.push('Datum'); }
-  // Mahlzeit aus der Uhrzeit auf dem Beleg ableiten (nur wenn noch nichts gewählt)
-  const tm = ($('rawText').textContent.match(/\b([01]?\d|2[0-3]):[0-5]\d\b/) || [])[1];
-  if (tm != null && !$('fMeal').value) {
-    const hr = Number(tm);
-    if (hr >= 5 && hr < 11) $('fMeal').value = 'Frühstück';
-    if (hr >= 11 && hr < 16) $('fMeal').value = 'Mittagessen';
-    else if (hr >= 17) $('fMeal').value = 'Abendessen';
-  }
   const setAmt = (id, v) => { $(id).value = v ? num2.format(v) : ''; };
   if (r.gross[19] || r.gross[7] || r.gross[0]) {
     setAmt('a19', r.gross[19]); setAmt('a7', r.gross[7]); setAmt('a0', r.gross[0]);
@@ -837,6 +832,20 @@ function applyParsed(r) {
     }
     if (/hotel/i.test(r.name || '')) $('fPlaceType').value = 'Hotel';
     if (r.name || r.city) found.push('Ort');
+  }
+  // Mahlzeit ableiten (nur wenn noch nichts gewählt). Inländischer Beleg ab 2026 nur mit 19 %:
+  // keine Speisen (7 %), also reine Getränkebewirtung ohne Kürzung des Verpflegungsmehraufwands.
+  if (!$('fMeal').value && window.Vma && Vma.drinksOnlyByTax({ country: $('fCountry').value, date: $('fDate').value, gross: r.gross })) {
+    $('fMeal').value = Vma.DRINKS;
+    found.push('nur Getränke (nur 19 %)');
+  }
+  // Sonst aus der Uhrzeit auf dem Beleg
+  const tm = ($('rawText').textContent.match(/\b([01]?\d|2[0-3]):[0-5]\d\b/) || [])[1];
+  if (tm != null && !$('fMeal').value) {
+    const hr = Number(tm);
+    if (hr >= 5 && hr < 11) $('fMeal').value = 'Frühstück';
+    if (hr >= 11 && hr < 16) $('fMeal').value = 'Mittagessen';
+    else if (hr >= 17) $('fMeal').value = 'Abendessen';
   }
   updateAmounts();
   changed();

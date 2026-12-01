@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "description": "",
   "scripts": {
-    "test": "node test/receipt.test.mjs",
+    "test": "node test/receipt.test.mjs && node test/vma.test.mjs",
     "build:vendor": "node tools/build-vendor.mjs"
   },
   "keywords": [],
