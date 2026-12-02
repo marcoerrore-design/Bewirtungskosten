@@ -255,23 +255,49 @@ function syncLocBoxes(open = {}) {
 // Reihenfolge der Locations ändern: Location k mit der darüber (d = -1) bzw. darunter (d = 1) tauschen.
 // Die 1. Location ist der Ort der Bewirtung (u. a. für die Verpflegungspauschale).
 const locIds = (k) => (k === 1 ? ['fPlaceType', 'fLocation', 'fStreet', 'fZip', 'fCity'] : ['PlaceType', ...LOC_KEYS].map((x) => `f${k}${x}`));
+const readLoc = (k) => locIds(k).map((id) => $(id).value);
+const writeLoc = (k, v) => locIds(k).forEach((id, i) => { $(id).value = v[i]; });
+const hasLoc = (k) => (k === 1 ? !!$('fLocation').value.trim() : hasPlaceK(k));
+// gespeicherte Location für die (neue) 1. Location wieder zuordnen (gleicher Name, bei Ort auch gleicher Ort)
+function relinkMainLoc() {
+  const name = $('fLocation').value.trim().toLowerCase(), city = $('fCity').value.trim();
+  const same = store.places.filter((x) => x.name.toLowerCase() === name);
+  form.locationId = (same.find((x) => (x.city || '') === city) || (same.length === 1 ? same[0] : null))?.id || null;
+  form.autoCity = false;
+  updateLocState();
+}
 function moveLoc(k, d) {
   const j = k + d;
-  if (j < 1 || j > 3 || !(j === 1 || hasPlaceK(j)) || !(k === 1 || hasPlaceK(k))) return;
-  const a = locIds(k).map((id) => $(id).value), b = locIds(j).map((id) => $(id).value);
-  locIds(k).forEach((id, i) => { $(id).value = b[i]; });
-  locIds(j).forEach((id, i) => { $(id).value = a[i]; });
-  if (k === 1 || j === 1) {
-    // gespeicherte Location für die neue 1. Location wieder zuordnen (gleicher Name, bei Ort auch gleicher Ort)
-    const name = $('fLocation').value.trim().toLowerCase(), city = $('fCity').value.trim();
-    const same = store.places.filter((x) => x.name.toLowerCase() === name);
-    form.locationId = (same.find((x) => (x.city || '') === city) || (same.length === 1 ? same[0] : null))?.id || null;
-    form.autoCity = false;
-    updateLocState();
-  }
+  if (j < 1 || j > 3 || !hasLoc(j) || !hasLoc(k)) return;
+  const a = readLoc(k), b = readLoc(j);
+  writeLoc(k, b); writeLoc(j, a);
+  if (k === 1 || j === 1) relinkMainLoc();
   syncLocBoxes(); changed();
   const btn = $(`btnLoc${Math.max(2, j)}${d < 0 ? 'Up' : 'Down'}`);
   if (btn && !btn.disabled && !btn.closest('[hidden]')) btn.focus();
+}
+// Der 1. Beleg führt: Die Location, zu der er gehört, steht immer an 1. Stelle (und gibt der Abrechnung ihren Namen).
+// Die übrigen Locations folgen der Reihenfolge ihrer Belege. Zuordnung über den erkannten Namen (bzw. PLZ) auf dem Beleg.
+const locNorm = (x) => String(x || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]/g, '');
+function belegMatchesLoc(b, v) {
+  const p = b.parsed; if (!p) return false;
+  const n = locNorm(p.name), ln = locNorm(v[1]);
+  if (n.length >= 3 && ln.length >= 3 && (n.includes(ln) || ln.includes(n))) return true;
+  return !!(p.zip && v[3] && locNorm(p.zip) === locNorm(v[3]) && n && ln && (n.slice(0, 4) === ln.slice(0, 4)));
+}
+function syncLocOrder() {
+  const ks = [1, 2, 3].filter(hasLoc);
+  if (ks.length < 2 || !form.belege.length) return false;
+  const vals = ks.map(readLoc);
+  const rank = vals.map((v) => { const i = form.belege.findIndex((b) => belegMatchesLoc(b, v)); return i < 0 ? Infinity : i; });
+  if (rank.every((r) => r !== 0)) return false; // 1. Beleg keiner Location zuzuordnen: nichts verschieben
+  const order = vals.map((v, i) => i).sort((a, b) => rank[a] - rank[b] || a - b);
+  if (order.every((o, i) => o === i)) return false;
+  const mainChanged = order[0] !== 0;
+  order.forEach((o, i) => writeLoc(ks[i], vals[o]));
+  if (mainChanged) relinkMainLoc();
+  syncLocBoxes();
+  return true;
 }
 function clearLoc(k) { for (const key of LOC_KEYS) $(`f${k}${key}`).value = ''; $(`f${k}PlaceType`).value = 'Restaurant'; }
 function removeLoc(k) {
@@ -698,7 +724,7 @@ function moveBeleg(bid, d) {
   const i = form.belege.findIndex((b) => b.id === bid), j = i + d;
   if (i < 0 || j < 0 || j >= form.belege.length) return;
   [form.belege[i], form.belege[j]] = [form.belege[j], form.belege[i]];
-  renderRaw(); renderBelege(); changed();
+  renderRaw(); renderBelege(); syncLocOrder(); changed();
   const btn = document.querySelector(`.beleg[data-b="${bid}"] [data-act="${d < 0 ? 'up' : 'down'}"]`);
   (btn && !btn.disabled ? btn : document.querySelector(`.beleg[data-b="${bid}"]`))?.focus?.();
 }
@@ -724,7 +750,7 @@ async function removeBeleg(bid) {
   if (i < 0) return;
   if (!(await confirmDlg('Beleg entfernen', `Beleg ${i + 1} mit ${plural(form.belege[i].pages.length, 'Seite', 'Seiten')} aus dieser Abrechnung entfernen?`, 'Entfernen'))) return;
   form.belege.splice(i, 1);
-  reaggregate(); renderRaw(); renderBelege(); changed();
+  reaggregate(); renderRaw(); renderBelege(); syncLocOrder(); changed();
 }
 function removePage(bid, pi) {
   const b = findBeleg(bid); if (!b) return;
@@ -848,6 +874,7 @@ async function runOcr(list) {
     renderRaw();
     renderBelege();
     applyParsed(mergeParsed());
+    if (syncLocOrder()) changed();
   } catch (e) {
     console.error(e);
     $('ocrStatus').textContent = 'Texterkennung fehlgeschlagen. Bitte Werte von Hand eintragen.';
