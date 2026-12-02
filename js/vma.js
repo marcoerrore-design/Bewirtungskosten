@@ -72,27 +72,46 @@ function rateFor(country, city, year) {
   return { year: t.year, exact: t.exact, source: t.source, country, place: hit ? hit.label : (c.label || ''), full: r.full, partial: r.partial, night: r.night };
 }
 
-// Berechnet die Kürzung für eine Mahlzeit. meal: Frühstück | Brunch | Mittagessen | Abendessen | Getränke
+// Berechnet die Kürzung. meal: Frühstück | Brunch | Mittagessen | Abendessen | Getränke (Mahlzeit der 1. Location)
+// places: weitere Locations desselben Tages [{ city, meal }]. Jede Mahlzeitart wird je Tag nur einmal gekürzt
+// (Brunch zählt als Frühstück), insgesamt höchstens bis zur vollen Tagespauschale.
 // claim: Anspruch auf Verpflegungsmehraufwand an diesem Tag (Standard: ja). Ohne Anspruch keine Kürzung.
 // foods: Prüfung der Belege auf Speisen (siehe foodCheck). Ohne Angabe zählt allein die Mahlzeit.
-function compute({ country, city, date, meal, claim = true, foods }) {
+const kindOf = (meal) => (meal === 'Brunch' ? 'Frühstück' : meal);
+function compute({ country, city, date, meal, claim = true, foods, places = [] }) {
   const year = date ? Number(String(date).slice(0, 4)) : new Date().getFullYear();
-  const rate = rateFor(country || 'DE', city, year);
+  const cc = country || 'DE';
+  const locs = [{ no: 1, city, meal: meal || '' }, ...places.map((q, i) => ({ no: i + 2, city: q.city, meal: q.meal || '' }))];
+  const multi = locs.length > 1;
+  const rate = rateFor(cc, city, year);
   const check = foodCheck(foods);
-  if (claim === false) return { ok: true, rate, meal, mealKind: meal === 'Brunch' ? 'Frühstück' : meal, noClaim: true, drinksOnly: meal === DRINKS, check, share: 0, cut: 0, restFull: 0, restPartial: 0 };
-  if (check.status === 'open') return { ok: false, pending: true, rate, meal, check,
+  const at = (l) => (multi ? ` bei der ${l.no}. Location` : '');
+  if (claim === false) return { ok: true, rate, meal, mealKind: kindOf(meal), noClaim: true, drinksOnly: meal === DRINKS, check, multi, items: [], share: 0, cut: 0, restFull: 0, restPartial: 0 };
+  if (check.status === 'open') return { ok: false, pending: true, rate, meal, check, multi,
     reason: `Noch offen: Erst alle Belege auf Speisen prüfen (${nos(check.open)} ${check.open.length > 1 ? 'sind' : 'ist'} noch nicht geprüft). Bis dahin wird nicht über die Kürzung entschieden.` };
-  if (check.status === 'drinks') meal = DRINKS;
-  if (check.status === 'food' && meal === DRINKS) return { ok: false, rate, meal, check,
-    reason: `${nos(check.food)} ${check.food.length > 1 ? 'enthalten' : 'enthält'} Speisen. Bitte unter „Mahlzeit“ Frühstück, Brunch, Mittag- oder Abendessen wählen.` };
-  const share = SHARE[meal];
+  // Alle Belege nur Getränke: an keiner Location eine Mahlzeit
+  if (check.status === 'drinks') for (const l of locs) l.meal = DRINKS;
+  if (check.status === 'food' && locs.every((l) => l.meal === DRINKS)) return { ok: false, rate, meal, check, multi,
+    reason: `${nos(check.food)} ${check.food.length > 1 ? 'enthalten' : 'enthält'} Speisen. Bitte unter „Mahlzeit“${multi ? ' bei der passenden Location' : ''} Frühstück, Brunch, Mittag- oder Abendessen wählen.` };
   if (!rate) return { ok: false, reason: 'Für dieses Land ist keine Pauschale hinterlegt.' };
-  if (meal === DRINKS) return { ok: true, rate, meal, mealKind: DRINKS, drinksOnly: true, check, share: 0, cut: 0, restFull: rate.full, restPartial: rate.partial };
-  if (!share) return { ok: false, rate, reason: 'Bitte unter „Tag und Ort“ die Mahlzeit auswählen.' };
-  const mealKind = meal === 'Brunch' ? 'Frühstück' : meal;
-  const cut = r2(rate.full * share);
+  const missing = locs.find((l) => l.meal !== DRINKS && !SHARE[l.meal]);
+  if (missing) return { ok: false, rate, check, multi, reason: `Bitte unter „Tag und Ort“ die Mahlzeit${at(missing)} auswählen.` };
+  const seen = new Set();
+  const items = locs.map((l) => {
+    const r = rateFor(cc, l.city, year) || rate;
+    const mealKind = l.meal === DRINKS ? DRINKS : kindOf(l.meal);
+    const drinks = l.meal === DRINKS, dup = !drinks && seen.has(mealKind);
+    if (!drinks) seen.add(mealKind);
+    const share = drinks || dup ? 0 : SHARE[l.meal];
+    return { no: l.no, meal: l.meal, mealKind, rate: r, drinks, dup, share, cut: r2(r.full * share) };
+  });
+  const drinksOnly = items.every((x) => x.drinks);
+  const counted = items.filter((x) => x.share);
+  const cut = Math.min(rate.full, r2(items.reduce((a, x) => a + x.cut, 0)));
   return {
-    ok: true, rate, meal, mealKind, check, share, cut,
+    ok: true, rate, meal: locs[0].meal, check, multi, items, drinksOnly, cut,
+    mealKind: drinksOnly ? DRINKS : counted.map((x) => x.mealKind).join(' + '),
+    share: r2(counted.reduce((a, x) => a + x.share, 0)),
     // Verbleibender Verpflegungsmehraufwand für den Tag (nicht unter 0)
     restFull: Math.max(0, r2(rate.full - cut)),
     restPartial: Math.max(0, r2(rate.partial - cut)),

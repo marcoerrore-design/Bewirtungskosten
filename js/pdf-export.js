@@ -169,7 +169,8 @@ async function build(d) {
     fact(extra.length ? '1. Ort der Mahlzeit' : 'Ort der Mahlzeit', [p.name, p.street, [p.zip, p.city].filter(Boolean).join(' ') + (v.countryFull ? ', ' + v.countryFull : '')].filter((x) => x && x.trim()), true);
     extra.forEach((q, i) => fact(`${i + 2}. Ort der Mahlzeit`, [q.name, q.street, [q.zip, q.city].filter(Boolean).join(' ')].filter((x) => x && x.trim()), true));
     if (v.rate) fact('Maßgebliche Pauschale', [`${v.placeLabel} (Stand ${v.rate.year})`]);
-    fact('Mahlzeit', [v.meal ? (v.meal === 'Brunch' ? 'Brunch (wird als Frühstück gekürzt)' : v.drinksOnly ? 'Nur Getränke (keine Mahlzeit)' : v.meal) : 'nicht angegeben']);
+    if (v.multi && v.items && v.items.length) fact('Mahlzeiten', v.items.map((x) => `${x.no}. Ort: ${x.drinks ? 'Nur Getränke (keine Mahlzeit)' : x.meal === 'Brunch' ? 'Brunch (wird als Frühstück gekürzt)' : x.meal}`));
+    else fact('Mahlzeit', [v.meal ? (v.meal === 'Brunch' ? 'Brunch (wird als Frühstück gekürzt)' : v.drinksOnly ? 'Nur Getränke (keine Mahlzeit)' : v.meal) : 'nicht angegeben']);
 
     fact('Anspruch auf Verpflegungsmehraufwand', [v.noClaim ? 'Nein' : 'Ja']);
 
@@ -203,7 +204,10 @@ async function build(d) {
       };
       row('Tagespauschale bei 24 Stunden Abwesenheit', money(v.rate.full));
       row('Pauschale An-/Abreisetag bzw. mehr als 8 Stunden', money(v.rate.partial));
-      row(`Kürzungssatz ${v.mealKind}`, v.drinksOnly ? '0 % (Getränke sind keine Mahlzeit)' : `${v.share * 100} % der Tagespauschale (24 h)`);
+      if (v.multi && v.items) {
+        for (const x of v.items) row(`${x.no}. Ort: ${x.drinks ? 'Nur Getränke, 0 % (keine Mahlzeit)' : x.dup ? `${x.meal}, 0 % (${x.mealKind} bereits gekürzt)` : `${x.meal} ${x.share * 100} % von ${money(x.rate.full)}${x.placeLabel && x.rate.country !== 'DE' ? ' (' + x.placeLabel + ')' : ''}`}`, money(x.cut));
+        if (!v.drinksOnly && v.cut >= v.rate.full) row('Begrenzt auf die volle Tagespauschale', money(v.rate.full));
+      } else row(`Kürzungssatz ${v.mealKind}`, v.drinksOnly ? '0 % (Getränke sind keine Mahlzeit)' : `${v.share * 100} % der Tagespauschale (24 h)`);
       y -= 1.6; line(y, 0.4, 0); y += 4.8;
       row(v.drinksOnly ? 'Keine Kürzung Verpflegungsmehraufwand (nur Getränke)' : `Kürzung Verpflegungsmehraufwand (${v.mealKind})`, money(v.cut), true, false);
       y += 3;
@@ -237,6 +241,7 @@ async function build(d) {
     y += 4; doc.setFontSize(8.8); muted(); doc.setFont('helvetica', 'normal');
     const hints = [
       'Die Kürzung beträgt für ein Frühstück 20 % und für ein Mittag- oder Abendessen je 40 % der Pauschale für eine 24-stündige Abwesenheit an dem Ort, an dem die Mahlzeit stattfindet. Sie gilt auch an An- und Abreisetagen.',
+      ...(v.multi ? ['Bei mehreren Orten am selben Tag wird jede Mahlzeit nur einmal gekürzt, insgesamt höchstens bis zur vollen Tagespauschale.'] : []),
       ...(v.noClaim ? [] : [NO_CLAIM_HINT]),
       'Getränke allein (z. B. Kaffee, Wasser, Softdrinks oder alkoholische Getränke) gelten nicht als Mahlzeit und führen zu keiner Kürzung.',
       'Werden an einem Reisetag mehrere Mahlzeiten gestellt, werden die Kürzungen addiert. Die Verpflegungspauschale des Tages kann dadurch höchstens auf 0,00 € sinken.',
