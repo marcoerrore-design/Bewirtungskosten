@@ -252,6 +252,53 @@ function syncLocBoxes(open = {}) {
   $('loc3Box').hidden = !on3; $('btnLoc3Add').hidden = !on2 || on3;
   for (const k of EXTRA) updateLocStateK(k);
 }
+// Reihenfolge der Locations ändern: Location k mit der darüber (d = -1) bzw. darunter (d = 1) tauschen.
+// Die 1. Location ist der Ort der Bewirtung (u. a. für die Verpflegungspauschale).
+const locIds = (k) => (k === 1 ? ['fPlaceType', 'fLocation', 'fStreet', 'fZip', 'fCity'] : ['PlaceType', ...LOC_KEYS].map((x) => `f${k}${x}`));
+const readLoc = (k) => locIds(k).map((id) => $(id).value);
+const writeLoc = (k, v) => locIds(k).forEach((id, i) => { $(id).value = v[i]; });
+const hasLoc = (k) => (k === 1 ? !!$('fLocation').value.trim() : hasPlaceK(k));
+// gespeicherte Location für die (neue) 1. Location wieder zuordnen (gleicher Name, bei Ort auch gleicher Ort)
+function relinkMainLoc() {
+  const name = $('fLocation').value.trim().toLowerCase(), city = $('fCity').value.trim();
+  const same = store.places.filter((x) => x.name.toLowerCase() === name);
+  form.locationId = (same.find((x) => (x.city || '') === city) || (same.length === 1 ? same[0] : null))?.id || null;
+  form.autoCity = false;
+  updateLocState();
+}
+function moveLoc(k, d) {
+  const j = k + d;
+  if (j < 1 || j > 3 || !hasLoc(j) || !hasLoc(k)) return;
+  const a = readLoc(k), b = readLoc(j);
+  writeLoc(k, b); writeLoc(j, a);
+  if (k === 1 || j === 1) relinkMainLoc();
+  syncLocBoxes(); changed();
+  const btn = $(`btnLoc${Math.max(2, j)}${d < 0 ? 'Up' : 'Down'}`);
+  if (btn && !btn.disabled && !btn.closest('[hidden]')) btn.focus();
+}
+// Der 1. Beleg führt: Die Location, zu der er gehört, steht immer an 1. Stelle (und gibt der Abrechnung ihren Namen).
+// Die übrigen Locations folgen der Reihenfolge ihrer Belege. Zuordnung über den erkannten Namen (bzw. PLZ) auf dem Beleg.
+const locNorm = (x) => String(x || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]/g, '');
+function belegMatchesLoc(b, v) {
+  const p = b.parsed; if (!p) return false;
+  const n = locNorm(p.name), ln = locNorm(v[1]);
+  if (n.length >= 3 && ln.length >= 3 && (n.includes(ln) || ln.includes(n))) return true;
+  return !!(p.zip && v[3] && locNorm(p.zip) === locNorm(v[3]) && n && ln && (n.slice(0, 4) === ln.slice(0, 4)));
+}
+function syncLocOrder() {
+  const ks = [1, 2, 3].filter(hasLoc);
+  if (ks.length < 2 || !form.belege.length) return false;
+  const vals = ks.map(readLoc);
+  const rank = vals.map((v) => { const i = form.belege.findIndex((b) => belegMatchesLoc(b, v)); return i < 0 ? Infinity : i; });
+  if (rank.every((r) => r !== 0)) return false; // 1. Beleg keiner Location zuzuordnen: nichts verschieben
+  const order = vals.map((v, i) => i).sort((a, b) => rank[a] - rank[b] || a - b);
+  if (order.every((o, i) => o === i)) return false;
+  const mainChanged = order[0] !== 0;
+  order.forEach((o, i) => writeLoc(ks[i], vals[o]));
+  if (mainChanged) relinkMainLoc();
+  syncLocBoxes();
+  return true;
+}
 function clearLoc(k) { for (const key of LOC_KEYS) $(`f${k}${key}`).value = ''; $(`f${k}PlaceType`).value = 'Restaurant'; }
 function removeLoc(k) {
   // 2. entfernen: die 3. rückt nach
@@ -285,6 +332,8 @@ function savedPlaceK(k) {
 function updateLocStateK(k) {
   const p = savedPlaceK(k), name = $(`f${k}Location`).value.trim();
   $(`btnSavePlace${k}`).textContent = p ? 'Änderungen speichern' : 'Location speichern';
+  if (k === 2) $('btnLoc2Down').disabled = !hasPlaceK(3);
+  $(`btnLoc${k}Up`).disabled = !hasPlaceK(k);
   $(`loc${k}State`).textContent = p ? '✓ Gespeicherte Location' : (name ? 'Neue Location – mit „Location speichern“ in die Liste aufnehmen.' : '');
 }
 async function savePlaceK(k) {
@@ -436,7 +485,7 @@ function internalHints(c) {
   return out;
 }
 function vmaNow() {
-  return window.Vma ? Vma.compute({ country: $('fCountry').value, city: $('fCity').value, date: $('fDate').value, meal: $('fMeal').value, claim: $('fVmaClaim').value !== 'nein' }) : null;
+  return window.Vma ? Vma.compute({ country: $('fCountry').value, city: $('fCity').value, date: $('fDate').value, meal: $('fMeal').value, claim: $('fVmaClaim').value !== 'nein', foods: form.belege.map((b) => b.food || '') }) : null;
 }
 function vmaPlace(r) {
   const cn = (COUNTRIES.find((x) => x.code === r.country) || {}).name || r.country;
@@ -446,11 +495,14 @@ function vmaHtml() {
   const v = vmaNow();
   if (!v) return '';
   if (v.noClaim) return `<div class="vma"><span>Kürzung Verpflegungsmehraufwand<small>Kein Anspruch auf Verpflegungsmehraufwand an diesem Tag, daher keine Kürzung</small></span><b>${eur.format(0)}</b></div>`;
+  if (v.pending) return `<div class="vma vma-open"><span>Kürzung Verpflegungsmehraufwand<small>${esc(v.reason)}</small></span><b>offen</b></div>
+    <div class="row-actions start"><button type="button" class="ghost small" data-act="checkfood">Zu den Belegen</button></div>`;
   if (!v.ok) return `<p class="hint vma-hint">Kürzung Verpflegungsmehraufwand: ${esc(v.reason)}</p>`;
-  if (v.drinksOnly) return `<div class="vma"><span>Kürzung Verpflegungsmehraufwand<small>Nur Getränke: keine Mahlzeit, daher keine Kürzung</small></span><b>${eur.format(0)}</b></div>`;
-  const drinksHint = Vma.drinksOnlyByTax({ country: $('fCountry').value, date: $('fDate').value, gross: { 19: amt('a19'), 7: amt('a7') } })
+  const n = v.check.total;
+  if (v.drinksOnly) return `<div class="vma"><span>Kürzung Verpflegungsmehraufwand<small>${n ? `${n > 1 ? 'Alle Belege geprüft' : 'Beleg geprüft'}: nur Getränke, keine Mahlzeit` : 'Nur Getränke: keine Mahlzeit'}, daher keine Kürzung</small></span><b>${eur.format(0)}</b></div>`;
+  const drinksHint = !n && Vma.drinksOnlyByTax({ country: $('fCountry').value, date: $('fDate').value, gross: { 19: amt('a19'), 7: amt('a7') } })
     ? '<p class="hint vma-hint">Auf dem Beleg steht nur 19 % (Getränke), kein 7-%-Anteil für Speisen. Wurden nur Getränke bestellt, bitte unter „Mahlzeit“ „Nur Getränke“ wählen: dann entfällt die Kürzung.</p>' : '';
-  return drinksHint + `<div class="vma"><span>Kürzung Verpflegungsmehraufwand<small>${esc(v.mealKind)} ${v.share * 100} % von ${eur.format(v.rate.full)} (${esc(vmaPlace(v.rate))})</small></span><b>− ${eur.format(v.cut)}</b></div>`;
+  return drinksHint + `<div class="vma"><span>Kürzung Verpflegungsmehraufwand<small>${esc(v.mealKind)} ${v.share * 100} % von ${eur.format(v.rate.full)} (${esc(vmaPlace(v.rate))})${n ? `. Speisen auf ${n > 1 ? Vma.foodCheck(form.belege.map((b) => b.food)).food.map((x) => 'Beleg ' + x).join(', ') : 'dem Beleg'}` : ''}</small></span><b>− ${eur.format(v.cut)}</b></div>`;
 }
 function updateAmounts() {
   const c = calc();
@@ -529,7 +581,7 @@ async function normalizeImage(file) {
 }
 // ---------- Belege (mehrere je Abrechnung, jeder mit eigenen Seiten und Betrag) ----------
 const allPages = () => form.belege.flatMap((b) => b.pages);
-const newBeleg = () => ({ id: uid(), pages: [], pdfText: '', text: '', total: null, totalAuto: true, parsed: null });
+const newBeleg = () => ({ id: uid(), pages: [], pdfText: '', text: '', total: null, totalAuto: true, parsed: null, food: '' });
 const findBeleg = (id) => form.belege.find((b) => b.id === id);
 const hasTotals = () => form.belege.some((b) => b.total != null);
 const belegSum = () => r2(form.belege.reduce((s, b) => s + (b.total || 0), 0));
@@ -640,19 +692,41 @@ function renderBelege() {
   $('belege').innerHTML = form.belege.map((b, bi) => `
     <div class="beleg" data-b="${b.id}">
       <div class="beleg-head"><b>Beleg ${bi + 1}</b><small>${plural(b.pages.length, 'Seite', 'Seiten')}</small>
-        <button type="button" class="ghost small danger" data-act="del">Entfernen</button></div>
+        <span class="order-btns">${n > 1 ? `<button type="button" class="ghost small" data-act="up" ${bi ? '' : 'disabled'} aria-label="Beleg ${bi + 1} nach oben" title="nach oben">▲</button><button type="button" class="ghost small" data-act="down" ${bi < n - 1 ? '' : 'disabled'} aria-label="Beleg ${bi + 1} nach unten" title="nach unten">▼</button>` : ''}
+        <button type="button" class="ghost small danger" data-act="del">Entfernen</button></span></div>
       <div class="thumbs">${b.pages.map((p, pi) => `<figure><img src="${p.src}" alt="${esc(p.name)}">
           <button type="button" class="x" data-act="delpage" data-p="${pi}" aria-label="Seite entfernen">×</button>
           <button type="button" class="crop" data-act="crop" data-p="${pi}">✂︎ ${p.crop ? 'Zuschnitt' : 'Zuschneiden'}</button></figure>`).join('')}
         <button type="button" class="add-page" data-act="addpage" aria-label="Seite zu Beleg ${bi + 1} hinzufügen"><span aria-hidden="true">＋</span>Seite</button></div>
+      ${foodHint(b)}
       <div class="beleg-foot">
         <label>Betrag laut Beleg (brutto)<input class="btotal" inputmode="decimal" placeholder="0,00" value="${b.total != null ? num2.format(b.total) : ''}"></label>
+        <label class="${b.food ? '' : 'food-open'}">Speisen auf dem Beleg?<select class="bfood">
+          <option value="" ${b.food ? '' : 'selected'}>– bitte prüfen –</option>
+          <option value="ja" ${b.food === 'ja' ? 'selected' : ''}>Ja, Speisen</option>
+          <option value="nein" ${b.food === 'nein' ? 'selected' : ''}>Nein, nur Getränke</option></select></label>
         <button type="button" class="ghost small" data-act="pdf">Als PDF sichern</button>
       </div>
     </div>`).join('');
   renderBelegSum();
   $('btnOcr').disabled = !n;
   $('btnOcr').textContent = n > 1 ? 'Belege auslesen' : 'Beleg auslesen';
+}
+// Hinweis aus dem Steuersatz (nur Inland ab 2026): 7 % = Speisen, nur 19 % = vermutlich nur Getränke
+function foodHint(b) {
+  if (b.food || !b.parsed?.gross || !window.Vma) return '';
+  const g = b.parsed.gross;
+  if ($('fCountry').value === 'DE' && g[7] > 0) return '<p class="hint food-hint">Laut Beleg 7 % (Speisen) – bitte bestätigen.</p>';
+  if (Vma.drinksOnlyByTax({ country: $('fCountry').value, date: $('fDate').value, gross: g })) return '<p class="hint food-hint">Laut Beleg nur 19 %, kein 7-%-Anteil für Speisen – vermutlich nur Getränke. Bitte prüfen.</p>';
+  return '';
+}
+function moveBeleg(bid, d) {
+  const i = form.belege.findIndex((b) => b.id === bid), j = i + d;
+  if (i < 0 || j < 0 || j >= form.belege.length) return;
+  [form.belege[i], form.belege[j]] = [form.belege[j], form.belege[i]];
+  renderRaw(); renderBelege(); syncLocOrder(); changed();
+  const btn = document.querySelector(`.beleg[data-b="${bid}"] [data-act="${d < 0 ? 'up' : 'down'}"]`);
+  (btn && !btn.disabled ? btn : document.querySelector(`.beleg[data-b="${bid}"]`))?.focus?.();
 }
 function renderBelegSum() {
   const n = form.belege.length, el = $('belegSum');
@@ -676,7 +750,7 @@ async function removeBeleg(bid) {
   if (i < 0) return;
   if (!(await confirmDlg('Beleg entfernen', `Beleg ${i + 1} mit ${plural(form.belege[i].pages.length, 'Seite', 'Seiten')} aus dieser Abrechnung entfernen?`, 'Entfernen'))) return;
   form.belege.splice(i, 1);
-  reaggregate(); renderRaw(); renderBelege(); changed();
+  reaggregate(); renderRaw(); renderBelege(); syncLocOrder(); changed();
 }
 function removePage(bid, pi) {
   const b = findBeleg(bid); if (!b) return;
@@ -800,6 +874,7 @@ async function runOcr(list) {
     renderRaw();
     renderBelege();
     applyParsed(mergeParsed());
+    if (syncLocOrder()) changed();
   } catch (e) {
     console.error(e);
     $('ocrStatus').textContent = 'Texterkennung fehlgeschlagen. Bitte Werte von Hand eintragen.';
@@ -896,6 +971,8 @@ function buildPrint() {
   else if (form.guests.some((g) => !isEmp(g) && !g.company)) missing.push('Firma bei ' + form.guests.filter((g) => !isEmp(g) && !g.company).map((g) => g.name).join(', '));
   if (!occasion) missing.push('Anlass');
   if (!c.gross) missing.push('Betrag');
+  const fc = window.Vma && $('fVmaClaim').value !== 'nein' && Vma.foodCheck(form.belege.map((b) => b.food));
+  if (fc && fc.open.length) missing.push(`Prüfung auf Speisen (${fc.open.map((x) => 'Beleg ' + x).join(', ')}) für die Kürzung des Verpflegungsmehraufwands`);
 
   const pages = `
   <section class="p-page">
@@ -1272,6 +1349,17 @@ function bind() {
     else if (act === 'crop') cropPage(bid, p);
     else if (act === 'addpage') { pageTarget = bid; pi.click(); }
     else if (act === 'pdf') saveBelegePdf([findBeleg(bid)]);
+    else if (act === 'up' || act === 'down') moveBeleg(bid, act === 'up' ? -1 : 1);
+  });
+  $('belege').addEventListener('change', (e) => {
+    if (!e.target.classList.contains('bfood')) return;
+    const b = findBeleg(e.target.closest('[data-b]').dataset.b); if (!b) return;
+    b.food = e.target.value;
+    // Alle Belege nur Getränke: Mahlzeit passend setzen; Speisen gefunden: „Nur Getränke“ wieder lösen
+    const st = Vma.foodCheck(form.belege.map((x) => x.food)).status;
+    if (st === 'drinks') $('fMeal').value = Vma.DRINKS;
+    if (st === 'food' && $('fMeal').value === Vma.DRINKS) $('fMeal').value = '';
+    renderBelege(); changed();
   });
   $('belege').addEventListener('input', (e) => {
     if (!e.target.classList.contains('btotal')) return;
@@ -1294,6 +1382,11 @@ function bind() {
     if (amt(id) < tip) return;
     $(id).value = r2(amt(id) - tip) ? num2.format(r2(amt(id) - tip)) : '';
     changed();
+  });
+  $('split').addEventListener('click', (e) => {
+    if (!e.target.closest('[data-act="checkfood"]')) return;
+    openStep(1, true);
+    setTimeout(() => [...document.querySelectorAll('#belege .bfood')].find((x) => !x.value)?.focus({ preventScroll: true }), 300);
   });
   $('sumWarn').addEventListener('click', (e) => {
     const t = e.target.closest('[data-take]'); if (!t) return;
@@ -1331,11 +1424,14 @@ function bind() {
   for (const k of EXTRA) {
     $(`btnLoc${k}Add`).onclick = () => { syncLocBoxes({ [k]: true }); $(`f${k}Location`).focus(); };
     $(`btnLoc${k}Del`).onclick = () => removeLoc(k);
+    $(`btnLoc${k}Up`).onclick = () => moveLoc(k, -1);
+    for (const key of LOC_KEYS) $(`f${k}${key}`).addEventListener('input', () => updateLocStateK(k));
     $(`f${k}Location`).addEventListener('change', () => { onLocKName(k); updateLocStateK(k); changed(); });
     for (const key of LOC_KEYS) $(`f${k}${key}`).addEventListener('input', () => updateLocStateK(k));
     $(`btnSavePlace${k}`).onclick = () => savePlaceK(k);
     $(`f${k}Zip`).addEventListener('input', () => onLocKZip(k));
   }
+  $('btnLoc2Down').onclick = () => moveLoc(2, 1);
   $('btnDelPlace').onclick = () => { if (form.locationId) deleteLocation(form.locationId); };
   $('fZip').addEventListener('input', onZipInput);
   $('fCountry').addEventListener('change', () => { onZipInput(); updateAmounts(); });
@@ -1598,8 +1694,9 @@ function stepState() {
   const host = store.hosts.find((h) => h.id === $('fHost').value);
   const c = calc();
   const occ = $('fOccasion').value;
+  const foodOpen = form.belege.filter((b) => !b.food).length;
   return {
-    1: { done: form.belege.length > 0, sum: form.belege.length ? [plural(form.belege.length, 'Beleg', 'Belege'), hasTotals() ? eur.format(belegSum()) : ''].filter(Boolean).join(' · ') : 'Foto oder PDF hinzufügen' },
+    1: { done: form.belege.length > 0 && !foodOpen, sum: form.belege.length ? [plural(form.belege.length, 'Beleg', 'Belege'), hasTotals() ? eur.format(belegSum()) : '', foodOpen ? `${foodOpen}× Speisen prüfen` : ''].filter(Boolean).join(' · ') : 'Foto oder PDF hinzufügen' },
     2: { done: !!($('fDate').value && $('fLocation').value.trim()), sum: [deDate($('fDate').value), $('fMeal').value, [$('fLocation').value.trim(), ...extraPlaces().map((q) => q.name).filter(Boolean)].join(' + '), $('fCity').value.trim()].filter(Boolean).join(' · ') || 'Datum und Location' },
     3: { done: !!(host && form.guests.length && occ), sum: [host?.name, form.guests.length ? `${form.guests.length} ${form.guests.length === 1 ? 'Gast' : 'Gäste'}` : '', occ].filter(Boolean).join(' · ') || 'Gastgeber, Gäste, Anlass' },
     4: { done: c.gross > 0, sum: c.gross ? `${eur.format(c.gross)} brutto` : 'Beträge prüfen' },

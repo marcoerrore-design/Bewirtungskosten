@@ -370,3 +370,13 @@ button.all-emp { margin-top: 8px; width: 100%; }
 .loc2-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; }
 .split .internal-hint { padding: 6px 8px; border-radius: 6px; background: #e6f4ea; color: #1e6432; }
 .p-split .p-internal td { font-weight: bold; color: #1e6432; background: #e6f4ea; padding: 4px 6px; }
+.beleg-head .order-btns { margin-left: auto; display: inline-flex; gap: 4px; align-items: center; }
+.beleg-head .order-btns button { margin-left: 0; }
+.order-btns button[data-act="up"], .order-btns button[data-act="down"], .loc-order button { min-width: 40px; padding-left: 8px; padding-right: 8px; }
+.order-btns button:disabled, .loc-order button:disabled { opacity: .35; }
+.beleg-foot select { margin-bottom: 0; }
+.beleg-foot .food-open select { border-color: #a15c00; box-shadow: 0 0 0 1px #a15c00 inset; }
+.beleg .food-hint { margin: 8px 0 0; }
+.split .vma-open b { color: #a15c00; }
+.loc2-head .loc-order { display: inline-flex; gap: 4px; margin-left: auto; margin-right: 8px; }
+.loc-move-main { margin-top: 8px; }

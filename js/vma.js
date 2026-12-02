@@ -3,6 +3,8 @@
 // des Landes bzw. Ortes, an dem die Mahlzeit stattfindet. Die Kürzung gilt auch an An- und Abreisetagen.
 // Getränke allein (Kaffee, Wasser, Softdrinks, Alkohol) sind keine Mahlzeit: keine Kürzung.
 // Hat der Mitarbeiter an dem Tag keinen Anspruch auf Verpflegungsmehraufwand, wird ebenfalls nichts gekürzt.
+// Über die Kürzung wird erst entschieden, wenn jeder Beleg auf Speisen geprüft ist:
+// mindestens ein Beleg mit Speisen = Kürzung nach Mahlzeit, alle Belege nur Getränke = keine Kürzung.
 (function (root) {
 'use strict';
 // Beträge in €: full = 24 h, partial = An-/Abreisetag bzw. mehr als 8 h, night = Übernachtungspauschale
@@ -40,6 +42,15 @@ function drinksOnlyByTax({ country, date, gross }) {
   const g = gross || {};
   return (country || 'DE') === 'DE' && year >= FOOD_7_SINCE && (g[19] || 0) > 0 && !(g[7] || 0);
 }
+// Prüfstand der Belege. foods: je Beleg 'ja' (Speisen), 'nein' (nur Getränke) oder leer (noch nicht geprüft).
+function foodCheck(foods) {
+  const list = Array.isArray(foods) ? foods : [];
+  const open = [], food = [], drinks = [];
+  list.forEach((f, i) => (f === 'ja' ? food : f === 'nein' ? drinks : open).push(i + 1));
+  const status = !list.length ? 'none' : open.length ? 'open' : food.length ? 'food' : 'drinks';
+  return { total: list.length, open, food, drinks, status };
+}
+const nos = (a) => (a.length > 1 ? 'Belege ' + a.slice(0, -1).join(', ') + ' und ' + a[a.length - 1] : 'Beleg ' + a[0]);
 const norm = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z]/g, '');
 const r2 = (n) => Math.round(n * 100) / 100;
 
@@ -63,23 +74,30 @@ function rateFor(country, city, year) {
 
 // Berechnet die Kürzung für eine Mahlzeit. meal: Frühstück | Brunch | Mittagessen | Abendessen | Getränke
 // claim: Anspruch auf Verpflegungsmehraufwand an diesem Tag (Standard: ja). Ohne Anspruch keine Kürzung.
-function compute({ country, city, date, meal, claim = true }) {
+// foods: Prüfung der Belege auf Speisen (siehe foodCheck). Ohne Angabe zählt allein die Mahlzeit.
+function compute({ country, city, date, meal, claim = true, foods }) {
   const year = date ? Number(String(date).slice(0, 4)) : new Date().getFullYear();
   const rate = rateFor(country || 'DE', city, year);
+  const check = foodCheck(foods);
+  if (claim === false) return { ok: true, rate, meal, mealKind: meal === 'Brunch' ? 'Frühstück' : meal, noClaim: true, drinksOnly: meal === DRINKS, check, share: 0, cut: 0, restFull: 0, restPartial: 0 };
+  if (check.status === 'open') return { ok: false, pending: true, rate, meal, check,
+    reason: `Noch offen: Erst alle Belege auf Speisen prüfen (${nos(check.open)} ${check.open.length > 1 ? 'sind' : 'ist'} noch nicht geprüft). Bis dahin wird nicht über die Kürzung entschieden.` };
+  if (check.status === 'drinks') meal = DRINKS;
+  if (check.status === 'food' && meal === DRINKS) return { ok: false, rate, meal, check,
+    reason: `${nos(check.food)} ${check.food.length > 1 ? 'enthalten' : 'enthält'} Speisen. Bitte unter „Mahlzeit“ Frühstück, Brunch, Mittag- oder Abendessen wählen.` };
   const share = SHARE[meal];
-  if (claim === false) return { ok: true, rate, meal, mealKind: meal === 'Brunch' ? 'Frühstück' : meal, noClaim: true, drinksOnly: meal === DRINKS, share: 0, cut: 0, restFull: 0, restPartial: 0 };
   if (!rate) return { ok: false, reason: 'Für dieses Land ist keine Pauschale hinterlegt.' };
-  if (meal === DRINKS) return { ok: true, rate, meal, mealKind: DRINKS, drinksOnly: true, share: 0, cut: 0, restFull: rate.full, restPartial: rate.partial };
+  if (meal === DRINKS) return { ok: true, rate, meal, mealKind: DRINKS, drinksOnly: true, check, share: 0, cut: 0, restFull: rate.full, restPartial: rate.partial };
   if (!share) return { ok: false, rate, reason: 'Bitte unter „Tag und Ort“ die Mahlzeit auswählen.' };
   const mealKind = meal === 'Brunch' ? 'Frühstück' : meal;
   const cut = r2(rate.full * share);
   return {
-    ok: true, rate, meal, mealKind, share, cut,
+    ok: true, rate, meal, mealKind, check, share, cut,
     // Verbleibender Verpflegungsmehraufwand für den Tag (nicht unter 0)
     restFull: Math.max(0, r2(rate.full - cut)),
     restPartial: Math.max(0, r2(rate.partial - cut)),
   };
 }
 
-root.Vma = { RATES, DRINKS, rateFor, compute, drinksOnlyByTax };
+root.Vma = { RATES, DRINKS, rateFor, compute, foodCheck, drinksOnlyByTax };
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -27,4 +27,26 @@ assert.equal(n.noClaim, true);
 assert.equal(n.cut, 0);
 assert.equal(Vma.compute({ country: 'DE', date: '2026-03-10', meal: '', claim: false }).cut, 0);
 assert.equal(Vma.compute({ country: 'DE', date: '2026-03-10', meal: 'Abendessen', claim: true }).cut, 11.2);
+
+// Erst alle Belege auf Speisen prüfen
+const base = { country: 'DE', date: '2026-03-10', meal: 'Abendessen' };
+const o = Vma.compute({ ...base, foods: ['ja', ''] });
+assert.equal(o.ok, false);
+assert.equal(o.pending, true);
+assert.deepEqual(o.check.open, [2]);
+assert.equal(o.cut, undefined);
+// Getränke-Mahlzeit ändert nichts, solange ein Beleg ungeprüft ist
+assert.equal(Vma.compute({ ...base, meal: 'Getränke', foods: ['nein', ''] }).pending, true);
+// Mindestens ein Beleg mit Speisen: Kürzung nach Mahlzeit
+assert.equal(Vma.compute({ ...base, foods: ['nein', 'ja'] }).cut, 11.2);
+// Alle Belege nur Getränke: keine Kürzung, auch wenn eine Mahlzeit gewählt ist
+const dd = Vma.compute({ ...base, foods: ['nein', 'nein'] });
+assert.equal(dd.ok, true); assert.equal(dd.drinksOnly, true); assert.equal(dd.cut, 0);
+// Speisen auf dem Beleg, aber Mahlzeit „Nur Getränke“: Widerspruch, keine Entscheidung
+assert.equal(Vma.compute({ ...base, meal: 'Getränke', foods: ['ja'] }).ok, false);
+// Kein Anspruch: Prüfung nicht nötig
+assert.equal(Vma.compute({ ...base, claim: false, foods: [''] }).noClaim, true);
+// Ohne Belege bleibt es bei der Mahlzeit
+assert.equal(Vma.compute({ ...base, foods: [] }).cut, 11.2);
+assert.equal(Vma.foodCheck(['ja', 'nein', '']).status, 'open');
 console.log('vma tests ok');
