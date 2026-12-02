@@ -49,4 +49,26 @@ assert.equal(Vma.compute({ ...base, claim: false, foods: [''] }).noClaim, true);
 // Ohne Belege bleibt es bei der Mahlzeit
 assert.equal(Vma.compute({ ...base, foods: [] }).cut, 11.2);
 assert.equal(Vma.foodCheck(['ja', 'nein', '']).status, 'open');
+
+// Mehrere Locations: Mahlzeiten je Location
+const m = Vma.compute({ ...base, meal: 'Mittagessen', places: [{ city: 'Köln', meal: 'Abendessen' }] });
+assert.equal(m.ok, true); assert.equal(m.cut, 22.4); assert.equal(m.mealKind, 'Mittagessen + Abendessen'); assert.equal(m.restFull, 5.6);
+// Getränke an der 2. Location: nur die Mahlzeit der 1. zählt
+assert.equal(Vma.compute({ ...base, places: [{ meal: 'Getränke' }] }).cut, 11.2);
+// gleiche Mahlzeit zweimal (Essen, dann Dessert woanders): nur einmal gekürzt
+const dup = Vma.compute({ ...base, places: [{ meal: 'Abendessen' }] });
+assert.equal(dup.cut, 11.2); assert.equal(dup.items[1].dup, true);
+// Brunch und Frühstück sind dieselbe Mahlzeit
+assert.equal(Vma.compute({ ...base, meal: 'Frühstück', places: [{ meal: 'Brunch' }] }).cut, 5.6);
+// höchstens die volle Tagespauschale
+assert.equal(Vma.compute({ ...base, meal: 'Frühstück', places: [{ meal: 'Mittagessen' }, { meal: 'Abendessen' }] }).cut, 28);
+// fehlende Mahlzeit bei der 2. Location
+const miss = Vma.compute({ ...base, places: [{ meal: '' }] });
+assert.equal(miss.ok, false); assert.match(miss.reason, /2\. Location/);
+// Speisen auf einem Beleg, aber überall „Nur Getränke“
+assert.equal(Vma.compute({ ...base, meal: 'Getränke', places: [{ meal: 'Getränke' }], foods: ['ja', 'nein'] }).ok, false);
+// Speisen an der 2. Location reichen
+assert.equal(Vma.compute({ ...base, meal: 'Getränke', places: [{ meal: 'Abendessen' }], foods: ['nein', 'ja'] }).cut, 11.2);
+// alle Belege nur Getränke: keine Kürzung, auch ohne Mahlzeit bei der 2. Location
+assert.equal(Vma.compute({ ...base, places: [{ meal: '' }], foods: ['nein', 'nein'] }).cut, 0);
 console.log('vma tests ok');
