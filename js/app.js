@@ -516,8 +516,8 @@ function vmaHtml() {
   const drinksHint = !n && Vma.drinksOnlyByTax({ country: $('fCountry').value, date: $('fDate').value, gross: { 19: amt('a19'), 7: amt('a7') } })
     ? '<p class="hint vma-hint">Auf dem Beleg steht nur 19 % (Getränke), kein 7-%-Anteil für Speisen. Wurden nur Getränke bestellt, bitte unter „Mahlzeit“ „Nur Getränke“ wählen: dann entfällt die Kürzung.</p>' : '';
   const foodNote = n ? `Speisen auf ${n > 1 ? v.check.food.map((x) => 'Beleg ' + x).join(', ') : 'dem Beleg'}` : '';
-  if (v.multi) return drinksHint + `<div class="vma"><span>Kürzung Verpflegungsmehraufwand<small>${v.items.map((x) => esc(vmaItemText(x))).join('<br>')}${foodNote ? '<br>' + esc(foodNote) : ''}${v.cut >= v.rate.full ? '<br>höchstens die volle Tagespauschale' : ''}</small></span><b>− ${eur.format(v.cut)}</b></div>`;
-  return drinksHint + `<div class="vma"><span>Kürzung Verpflegungsmehraufwand<small>${esc(v.mealKind)} ${v.share * 100} % von ${eur.format(v.rate.full)} (${esc(vmaPlace(v.rate))})${n ? `. Speisen auf ${n > 1 ? Vma.foodCheck(form.belege.map((b) => b.food)).food.map((x) => 'Beleg ' + x).join(', ') : 'dem Beleg'}` : ''}</small></span><b>− ${eur.format(v.cut)}</b></div>`;
+  if (v.multi) return drinksHint + `<div class="vma"><span>Kürzung Verpflegungsmehraufwand<small>${v.items.map((x) => esc(vmaItemText(x))).join('<br>')}${foodNote ? '<br>' + esc(foodNote) : ''}${v.cut >= v.rate.full ? '<br>höchstens die volle Tagespauschale' : ''}</small></span><b>−&nbsp;${eur.format(v.cut)}</b></div>`;
+  return drinksHint + `<div class="vma"><span>Kürzung Verpflegungsmehraufwand<small>${esc(v.mealKind)} ${v.share * 100} % von ${eur.format(v.rate.full)} (${esc(vmaPlace(v.rate))})${n ? `. Speisen auf ${n > 1 ? Vma.foodCheck(form.belege.map((b) => b.food)).food.map((x) => 'Beleg ' + x).join(', ') : 'dem Beleg'}` : ''}</small></span><b>−&nbsp;${eur.format(v.cut)}</b></div>`;
 }
 function updateAmounts() {
   const c = calc();
