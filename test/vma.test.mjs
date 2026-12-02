@@ -20,4 +20,11 @@ assert.equal(Vma.drinksOnlyByTax({ country: 'DE', date: '2026-03-10', gross: { 1
 assert.equal(Vma.drinksOnlyByTax({ country: 'DE', date: '2025-12-10', gross: { 19: 12.5 } }), false);
 assert.equal(Vma.drinksOnlyByTax({ country: 'AT', date: '2026-03-10', gross: { 19: 12.5 } }), false);
 assert.equal(Vma.drinksOnlyByTax({ country: 'DE', date: '2026-03-10', gross: { 7: 9 } }), false);
+// Kein Anspruch auf Verpflegungsmehraufwand: keine Kürzung, auch ohne gewählte Mahlzeit
+const n = Vma.compute({ country: 'DE', date: '2026-03-10', meal: 'Abendessen', claim: false });
+assert.equal(n.ok, true);
+assert.equal(n.noClaim, true);
+assert.equal(n.cut, 0);
+assert.equal(Vma.compute({ country: 'DE', date: '2026-03-10', meal: '', claim: false }).cut, 0);
+assert.equal(Vma.compute({ country: 'DE', date: '2026-03-10', meal: 'Abendessen', claim: true }).cut, 11.2);
 console.log('vma tests ok');

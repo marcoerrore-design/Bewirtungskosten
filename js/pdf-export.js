@@ -10,6 +10,7 @@ function imageSize(src) {
   return new Promise((res) => { const i = new Image(); i.onload = () => res({ w: i.naturalWidth, h: i.naturalHeight }); i.onerror = () => res(null); i.src = src; });
 }
 
+const NO_CLAIM_HINT = 'Wenn für den Mitarbeiter an diesem Tag kein Anspruch auf Verpflegungsmehraufwand besteht, wird auch keine Verpflegungspauschale für das Essen gekürzt.';
 async function build(d) {
   const { jsPDF } = root.jspdf;
   const doc = new jsPDF({ unit: 'mm', format: 'a4', compress: true });
@@ -170,7 +171,23 @@ async function build(d) {
     if (v.rate) fact('Maßgebliche Pauschale', [`${v.placeLabel} (Stand ${v.rate.year})`]);
     fact('Mahlzeit', [v.meal ? (v.meal === 'Brunch' ? 'Brunch (wird als Frühstück gekürzt)' : v.drinksOnly ? 'Nur Getränke (keine Mahlzeit)' : v.meal) : 'nicht angegeben']);
 
-    if (!v.ok) {
+    fact('Anspruch auf Verpflegungsmehraufwand', [v.noClaim ? 'Nein' : 'Ja']);
+
+    if (v.noClaim) {
+      y += 2;
+      doc.setFont('helvetica', 'bold'); doc.setFontSize(11.5); ink(); doc.text('Berechnung', M, y); y += 6;
+      doc.setFontSize(8.5); doc.text('Betrag', R, y, { align: 'right' });
+      y += 1.6; line(y, 0.3, 0); y += 4.6;
+      doc.setFontSize(10); doc.setFont('helvetica', 'bold'); ink();
+      doc.text('Keine Kürzung Verpflegungsmehraufwand (kein Anspruch)', M, y); doc.text(money(0), R, y, { align: 'right' }); y += 6;
+      const t = doc.splitTextToSize(NO_CLAIM_HINT, R - M - 8);
+      const h = t.length * 4.4 + 5;
+      doc.setFillColor(255, 244, 224); doc.setDrawColor(161, 92, 0); doc.setLineWidth(0.3);
+      doc.rect(M, y, R - M, h, 'FD');
+      doc.setFont('helvetica', 'bold'); doc.setFontSize(10); doc.setTextColor(161, 92, 0);
+      doc.text(t, M + 4, y + 5.5); y += h + 4;
+      ink(); doc.setFont('helvetica', 'normal');
+    } else if (!v.ok) {
       y += 2; doc.setFont('helvetica', 'bold'); doc.setTextColor(161, 92, 0);
       doc.text(doc.splitTextToSize(v.reason, R - M), M, y); y += 8;
     } else {
@@ -220,6 +237,7 @@ async function build(d) {
     y += 4; doc.setFontSize(8.8); muted(); doc.setFont('helvetica', 'normal');
     const hints = [
       'Die Kürzung beträgt für ein Frühstück 20 % und für ein Mittag- oder Abendessen je 40 % der Pauschale für eine 24-stündige Abwesenheit an dem Ort, an dem die Mahlzeit stattfindet. Sie gilt auch an An- und Abreisetagen.',
+      ...(v.noClaim ? [] : [NO_CLAIM_HINT]),
       'Getränke allein (z. B. Kaffee, Wasser, Softdrinks oder alkoholische Getränke) gelten nicht als Mahlzeit und führen zu keiner Kürzung.',
       'Werden an einem Reisetag mehrere Mahlzeiten gestellt, werden die Kürzungen addiert. Die Verpflegungspauschale des Tages kann dadurch höchstens auf 0,00 € sinken.',
       'Grundlage: ' + (v.rate && v.rate.country !== 'DE' ? 'BMF-Schreiben vom 05.12.2025 zu den Pauschbeträgen für Auslandsdienstreisen ab 01.01.2026' : '§ 9 Abs. 4a EStG (Inlandspauschalen)') + '.' + (v.rate && !v.rate.exact ? ` Für das Jahr der Bewirtung ist noch keine Tabelle hinterlegt, verwendet wurden die Werte ${v.rate.year}.` : ''),
