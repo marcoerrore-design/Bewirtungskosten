@@ -436,7 +436,7 @@ function internalHints(c) {
   return out;
 }
 function vmaNow() {
-  return window.Vma ? Vma.compute({ country: $('fCountry').value, city: $('fCity').value, date: $('fDate').value, meal: $('fMeal').value }) : null;
+  return window.Vma ? Vma.compute({ country: $('fCountry').value, city: $('fCity').value, date: $('fDate').value, meal: $('fMeal').value, claim: $('fVmaClaim').value !== 'nein' }) : null;
 }
 function vmaPlace(r) {
   const cn = (COUNTRIES.find((x) => x.code === r.country) || {}).name || r.country;
@@ -445,6 +445,7 @@ function vmaPlace(r) {
 function vmaHtml() {
   const v = vmaNow();
   if (!v) return '';
+  if (v.noClaim) return `<div class="vma"><span>Kürzung Verpflegungsmehraufwand<small>Kein Anspruch auf Verpflegungsmehraufwand an diesem Tag, daher keine Kürzung</small></span><b>${eur.format(0)}</b></div>`;
   if (!v.ok) return `<p class="hint vma-hint">Kürzung Verpflegungsmehraufwand: ${esc(v.reason)}</p>`;
   if (v.drinksOnly) return `<div class="vma"><span>Kürzung Verpflegungsmehraufwand<small>Nur Getränke: keine Mahlzeit, daher keine Kürzung</small></span><b>${eur.format(0)}</b></div>`;
   const drinksHint = Vma.drinksOnlyByTax({ country: $('fCountry').value, date: $('fDate').value, gross: { 19: amt('a19'), 7: amt('a7') } })
@@ -1078,7 +1079,7 @@ function resetForm() {
   for (const id of ['fDate', 'fLocation', 'fStreet', 'fZip', 'fCity', 'f2Location', 'f2Street', 'f2Zip', 'f2City', 'f3Location', 'f3Street', 'f3Zip', 'f3City', 'fOccasionNote', 'a19', 'a7', 'a0', 'aTip', 'aFee']) $(id).value = '';
   for (const k of EXTRA) $(`f${k}PlaceType`).value = 'Restaurant';
   syncLocBoxes({ 2: false, 3: false });
-  $('fPlaceType').value = 'Restaurant'; $('fMeal').value = ''; $('fCountry').value = 'DE'; $('fOccasion').value = '';
+  $('fPlaceType').value = 'Restaurant'; $('fMeal').value = ''; $('fVmaClaim').value = 'ja'; $('fCountry').value = 'DE'; $('fOccasion').value = '';
   $('fSignPlace').value = ''; $('fSignDate').value = todayIso();
   updateLocState(); openLoc(false); $('rawBox').hidden = true; $('ocrStatus').textContent = ''; $('plzStatus').textContent = '';
   $('fileInput').value = '';
@@ -1434,7 +1435,7 @@ function bind() {
 
 // ---------- Abrechnungen speichern (IndexedDB) ----------
 const FIELD_IDS = ['fDate', 'fPlaceType', 'fMeal', 'fLocation', 'fStreet', 'fCountry', 'fZip', 'fCity', 'f2PlaceType', 'f2Location', 'f2Street', 'f2Zip', 'f2City', 'f3PlaceType', 'f3Location', 'f3Street', 'f3Zip', 'f3City', 'fHost', 'fOccasion', 'fOccasionNote',
-  'a19', 'a7', 'a0', 'aTip', 'aFee', 'fSignPlace', 'fSignDate'];
+  'a19', 'a7', 'a0', 'aTip', 'aFee', 'fVmaClaim', 'fSignPlace', 'fSignDate'];
 const CHECK_IDS = ['fHostAttends', 'fFeeFull'];
 const CUR_KEY = 'bewirtung.currentReport';
 let current = null; // { id, createdAt, status }

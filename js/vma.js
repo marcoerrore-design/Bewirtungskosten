@@ -2,6 +2,7 @@
 // Frühstück (und Brunch) 20 %, Mittag- und Abendessen je 40 % der vollen Tagespauschale (24 h)
 // des Landes bzw. Ortes, an dem die Mahlzeit stattfindet. Die Kürzung gilt auch an An- und Abreisetagen.
 // Getränke allein (Kaffee, Wasser, Softdrinks, Alkohol) sind keine Mahlzeit: keine Kürzung.
+// Hat der Mitarbeiter an dem Tag keinen Anspruch auf Verpflegungsmehraufwand, wird ebenfalls nichts gekürzt.
 (function (root) {
 'use strict';
 // Beträge in €: full = 24 h, partial = An-/Abreisetag bzw. mehr als 8 h, night = Übernachtungspauschale
@@ -60,11 +61,13 @@ function rateFor(country, city, year) {
   return { year: t.year, exact: t.exact, source: t.source, country, place: hit ? hit.label : (c.label || ''), full: r.full, partial: r.partial, night: r.night };
 }
 
-// Berechnet die Kürzung für eine Mahlzeit. meal: Frühstück | Brunch | Mittagessen | Abendessen
-function compute({ country, city, date, meal }) {
+// Berechnet die Kürzung für eine Mahlzeit. meal: Frühstück | Brunch | Mittagessen | Abendessen | Getränke
+// claim: Anspruch auf Verpflegungsmehraufwand an diesem Tag (Standard: ja). Ohne Anspruch keine Kürzung.
+function compute({ country, city, date, meal, claim = true }) {
   const year = date ? Number(String(date).slice(0, 4)) : new Date().getFullYear();
   const rate = rateFor(country || 'DE', city, year);
   const share = SHARE[meal];
+  if (claim === false) return { ok: true, rate, meal, mealKind: meal === 'Brunch' ? 'Frühstück' : meal, noClaim: true, drinksOnly: meal === DRINKS, share: 0, cut: 0, restFull: 0, restPartial: 0 };
   if (!rate) return { ok: false, reason: 'Für dieses Land ist keine Pauschale hinterlegt.' };
   if (meal === DRINKS) return { ok: true, rate, meal, mealKind: DRINKS, drinksOnly: true, share: 0, cut: 0, restFull: rate.full, restPartial: rate.partial };
   if (!share) return { ok: false, rate, reason: 'Bitte unter „Tag und Ort“ die Mahlzeit auswählen.' };
