@@ -251,5 +251,21 @@ function tipIncluded(lines, res, known, tipIdx, totalIdx) {
   return tipIdx >= 0 && totalIdx > tipIdx;
 }
 
-root.Receipt = { parseReceipt, parseAmount, parseDate, grossFromVatLine };
+// Druckgröße einer Belegseite in mm, möglichst wie das Original.
+// PDF-Seiten werden mit Faktor 2 gerendert (144 px je Zoll), ihre echte Größe ist also bekannt.
+// Bei Fotos ist sie es nicht: Schmale, lange Bilder sind fast immer Kassenbons (Bonrolle ~80 mm),
+// alles andere (A4-Rechnung, quer) wird wie bisher auf die Seite eingepasst.
+// Es wird nie über die geschätzte Originalgröße hinaus vergrößert, nur verkleinert, wenn es nicht passt.
+const RECEIPT_MM = 80;
+function printSize(pxW, pxH, isPdf, maxW, maxH) {
+  if (!(pxW > 0 && pxH > 0)) return null;
+  let w, h;
+  if (isPdf) { w = pxW * 25.4 / 144; h = pxH * 25.4 / 144; }
+  else if (pxH / pxW >= 1.5) { w = RECEIPT_MM; h = w * pxH / pxW; }
+  else { w = maxW; h = w * pxH / pxW; }
+  const k = Math.min(1, maxW / w, maxH / h);
+  return { w: w * k, h: h * k };
+}
+
+root.Receipt = { printSize, parseReceipt, parseAmount, parseDate, grossFromVatLine };
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -1130,9 +1130,17 @@ function buildPrint() {
   ${anlagen(p.name).map((pg) => `
   <section class="p-page p-receipt">
     <div class="p-receipt-h">${esc(pg.label)}</div>
-    <img src="${pg.src}" alt="Beleg">
+    <img src="${pg.src}" alt="Beleg"${pg.pdf ? ' data-pdf-page' : ''}>
   </section>`).join('')}`;
   $('print').innerHTML = pages;
+  // Belege in (geschätzter) Originalgröße statt seitenfüllend; A4 abzüglich Rand: 178 × 250 mm
+  $('print').querySelectorAll('.p-receipt img').forEach((img) => {
+    const fit = () => {
+      const s = Receipt.printSize(img.naturalWidth, img.naturalHeight, img.hasAttribute('data-pdf-page'), 178, 250);
+      if (s) { img.style.width = s.w.toFixed(1) + 'mm'; img.style.height = s.h.toFixed(1) + 'mm'; }
+    };
+    if (img.complete) fit(); else img.addEventListener('load', fit, { once: true });
+  });
   return missing;
 }
 const PAGES_URL = 'https://marcoerrore-design.github.io/Bewirtungskosten/';
@@ -1161,7 +1169,7 @@ function anlagen(placeName) {
     const which = many ? `Beleg ${bi + 1}` : 'Beleg';
     const pageNo = b.pages.length > 1 ? ` (Seite ${pi + 1}/${b.pages.length})` : '';
     const amount = many && b.total != null && pi === 0 ? ` · ${eur.format(b.total)}` : '';
-    out.push({ src: pg.src, label: `Anlage ${N > 1 ? `${k}/${N} ` : ''}– ${which}${pageNo} vom ${date}, ${placeName || ''}${amount}` });
+    out.push({ src: pg.src, pdf: !!pg.pdf, label: `Anlage ${N > 1 ? `${k}/${N} ` : ''}– ${which}${pageNo} vom ${date}, ${placeName || ''}${amount}` });
   }));
   return out;
 }
