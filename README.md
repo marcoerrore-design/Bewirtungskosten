@@ -8,7 +8,7 @@ Kleine Web-App für Bewirtungskostenbelege nach § 4 Abs. 5 Satz 1 Nr. 2 EStG.
 - Datum, Ort, Beträge nach 19 % / 7 % / 0 % und Trinkgeld werden vorgeschlagen und bleiben änderbar.
 - PLZ-Suche für DE, AT, CH, LI, NL, BE, LU, DK, SE, NO, FI, IS (zippopotam.us, Rückfall openplzapi.org).
 - Locations (Restaurants/Hotels) als bearbeitbares Dropdown, dazu, Gastgeber, Gäste und Anlässe (lokal im Browser, Export/Import als JSON).
-- Auslandseinsatzentgelt, Vorsteuer, 70/30-Aufteilung, Unterschrift per Finger/Maus.
+- Auslandseinsatzentgelt, Vorsteuer, 70/30-Aufteilung, Unterschrift per Finger/Maus oder als PNG hochladen; die Unterschrift lässt sich je Gastgeber speichern und mit einem Tipp in jede Abrechnung übernehmen (weißer Hintergrund wird automatisch durchsichtig).
 - Teamessen: Stehen nur Mitarbeiter auf der Abrechnung, gilt sie als interne Bewirtung und wird zu 100 % als Betriebsausgabe ausgewiesen (R 4.10 Abs. 7 EStR), mit passendem Anlass und Hinweisen zu Lohnsteuer/110-€-Freibetrag.
 - Druckansicht A4 mit Beleg als Anlage; „Als PDF speichern“ im Druckdialog.
 

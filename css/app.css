@@ -136,6 +136,12 @@ button:disabled { opacity: .45; cursor: default; }
 .sig-wrap canvas { display: block; width: 100%; height: auto; aspect-ratio: 900/300; background: #fff; border: 1px solid var(--line); border-radius: 8px; touch-action: none; cursor: crosshair; }
 .sig-actions { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-top: 6px; }
 .sig-actions .hint { margin: 0; }
+.sig-tools { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 10px; }
+.sig-tools [hidden] { display: none; }
+.sig-status { margin: 6px 0 0; }
+.sig-status:empty { display: none; }
+.sig-mark { color: var(--accent); }
+.li-actions .sig-del { white-space: nowrap; }
 
 .stamm { display: grid; gap: 12px; margin: 12px 0; }
 .stamm ul { list-style: none; margin: 0; padding: 0; max-height: 320px; overflow: auto; }
