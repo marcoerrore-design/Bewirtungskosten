@@ -996,9 +996,9 @@ function updateSigTools() {
   const use = $('btnSigUse'), sv = $('btnSigSave');
   if (!use) return;
   use.hidden = !(h && h.signature) || form.signature === h.signature;
-  if (h) use.textContent = `Gespeicherte Unterschrift von ${h.name} verwenden`;
+  use.textContent = 'Gespeicherte Unterschrift verwenden';
   sv.hidden = !(h && form.signature) || form.signature === h.signature;
-  if (h) sv.textContent = h.signature ? `Als Unterschrift von ${h.name} speichern (ersetzt die alte)` : `Für ${h.name} speichern`;
+  if (h) sv.textContent = h.signature ? `Für ${h.name} speichern (ersetzt die alte)` : `Für ${h.name} speichern`;
 }
 // Hochgeladenes Bild aufbereiten: weißen Hintergrund durchsichtig machen, Ränder abschneiden, höchstens 900 × 300 px
 async function signatureFromFile(file) {

@@ -138,6 +138,7 @@ button:disabled { opacity: .45; cursor: default; }
 .sig-actions .hint { margin: 0; }
 .sig-tools { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 10px; }
 .sig-tools [hidden] { display: none; }
+.sig-tools button, .sig-tools .file-btn { white-space: normal; text-align: left; }
 .sig-status { margin: 6px 0 0; }
 .sig-status:empty { display: none; }
 .sig-mark { color: var(--accent); }
