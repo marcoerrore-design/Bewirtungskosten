@@ -359,6 +359,7 @@ function fillPlace(p) {
   $('fZip').value = p.zip || '';
   $('fCity').value = p.city || '';
   form.autoCity = false;
+  syncCountryAmounts();
   updateAmounts();
 }
 let zipTimer;
@@ -757,8 +758,25 @@ function reaggregate() {
   if (form.autoAmounts == null || amtSnap() !== form.autoAmounts) return;
   const m = mergeParsed();
   const setAmt = (id, v) => { $(id).value = v ? num2.format(v) : ''; };
-  setAmt('a19', m.gross[19]); setAmt('a7', m.gross[7]); setAmt('a0', m.gross[0]); setAmt('aTip', m.tip);
+  setAutoAmounts(m.gross, m.tip);
+}
+const isForeign = () => $('fCountry').value !== 'DE';
+// Erkannte Beträge eintragen. Im Ausland gibt es keine deutsche MwSt: Speisen und Getränke immer auf 0 %.
+function setAutoAmounts(gross, tip) {
+  const setAmt = (id, v) => { $(id).value = v ? num2.format(v) : ''; };
+  const g = isForeign() ? { 19: 0, 7: 0, 0: r2((gross[19] || 0) + (gross[7] || 0) + (gross[0] || 0)) } : gross;
+  setAmt('a19', g[19]); setAmt('a7', g[7]); setAmt('a0', g[0]); setAmt('aTip', tip);
   form.autoAmounts = amtSnap();
+}
+// Land geändert: automatisch erkannte Beträge neu zuordnen; von Hand eingetragene im Ausland von 19 %/7 % auf 0 % umbuchen.
+function syncCountryAmounts() {
+  if (form.autoAmounts != null && amtSnap() === form.autoAmounts && form.belege.some((b) => b.parsed)) {
+    const m = mergeParsed();
+    setAutoAmounts(m.gross, m.tip);
+  } else if (isForeign() && (amt('a19') || amt('a7'))) {
+    $('a0').value = num2.format(r2(amt('a0') + amt('a19') + amt('a7')));
+    $('a19').value = ''; $('a7').value = '';
+  }
 }
 async function removeBeleg(bid) {
   const i = form.belege.findIndex((b) => b.id === bid);
@@ -900,14 +918,10 @@ async function runOcr(list) {
 function applyParsed(r) {
   const found = [];
   if (r.date) { $('fDate').value = r.date; found.push('Datum'); }
-  const setAmt = (id, v) => { $(id).value = v ? num2.format(v) : ''; };
-  if (r.gross[19] || r.gross[7] || r.gross[0]) {
-    setAmt('a19', r.gross[19]); setAmt('a7', r.gross[7]); setAmt('a0', r.gross[0]);
-    found.push('Beträge');
-  }
-  if (r.tip) { setAmt('aTip', r.tip); found.push('Trinkgeld'); }
+  const hasAmounts = !!(r.gross[19] || r.gross[7] || r.gross[0]);
+  if (hasAmounts) found.push('Beträge');
+  if (r.tip) found.push('Trinkgeld');
   if (r.total != null) found.push(form.belege.length > 1 ? 'Gesamtsumme' : 'Summe');
-  form.autoAmounts = amtSnap();
   const saved = matchSavedPlace(r.name, r.zip);
   if (saved) {
     selectLocation(saved);
@@ -924,6 +938,10 @@ function applyParsed(r) {
     if (/hotel/i.test(r.name || '')) $('fPlaceType').value = 'Hotel';
     if (r.name || r.city) found.push('Ort');
   }
+  // Beträge erst eintragen, wenn das Land feststeht (gespeicherte Location, PLZ-Format): Ausland = 0 %
+  if (hasAmounts || r.tip) setAutoAmounts(hasAmounts ? r.gross : { 19: amt('a19'), 7: amt('a7'), 0: amt('a0') }, r.tip || amt('aTip'));
+  else form.autoAmounts = amtSnap();
+  if (hasAmounts && isForeign()) found.push('Ausland: 0 % MwSt');
   // Mahlzeit ableiten (nur wenn noch nichts gewählt). Inländischer Beleg ab 2026 nur mit 19 %:
   // keine Speisen (7 %), also reine Getränkebewirtung ohne Kürzung des Verpflegungsmehraufwands.
   if (!$('fMeal').value && window.Vma && Vma.drinksOnlyByTax({ country: $('fCountry').value, date: $('fDate').value, gross: r.gross })) {
@@ -1450,7 +1468,7 @@ function bind() {
   $('btnLoc2Down').onclick = () => moveLoc(2, 1);
   $('btnDelPlace').onclick = () => { if (form.locationId) deleteLocation(form.locationId); };
   $('fZip').addEventListener('input', onZipInput);
-  $('fCountry').addEventListener('change', () => { onZipInput(); updateAmounts(); });
+  $('fCountry').addEventListener('change', () => { onZipInput(); syncCountryAmounts(); updateAmounts(); });
   $('fCity').addEventListener('input', () => { form.autoCity = false; });
 
   $('fHost').onchange = () => { store.settings.lastHostId = $('fHost').value; save(); };
