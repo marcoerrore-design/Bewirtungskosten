@@ -143,8 +143,7 @@ async function build(d) {
     const s = await imageSize(src);
     if (!s) continue;
     const maxW = R - M, maxH = 297 - M - (M + 6);
-    const k = Math.min(maxW / s.w, maxH / s.h);
-    const w = s.w * k, h = s.h * k;
+    const { w, h } = root.Receipt.printSize(s.w, s.h, d.pages[i].pdf, maxW, maxH);
     const fmt = src.startsWith('data:image/png') ? 'PNG' : 'JPEG';
     doc.addImage(src, fmt, M + (maxW - w) / 2, M + 4, w, h, undefined, 'FAST');
   }

@@ -97,3 +97,21 @@ assert.equal(r.name, 'Hotel am Stadtpark'); assert.equal(r.street, 'Parkallee 1-
 for (const [t, d] of [['Datum 21. 10. 2026', '2026-10-21'], ['21. Okt. 2026', '2026-10-21'], ['Wasser 6.80 4.20\n15.11.2026', '2026-11-15'], ['03/11/2026', '2026-11-03'], ['12.50 EUR', null]])
   assert.equal(ctx.Receipt.parseDate(t), d, t);
 console.log('OK');
+
+// Druckgröße der Belege: Originalgröße statt seitenfüllend
+{
+  const { printSize } = ctx.Receipt;
+  const near = (a, b) => assert.ok(Math.abs(a - b) < 0.1, `${a} ≈ ${b}`);
+  let s = printSize(800, 2400, false, 174, 255);   // Foto Kassenbon → 80 mm breit
+  near(s.w, 80); near(s.h, 240);
+  s = printSize(600, 3600, false, 174, 255);       // sehr langer Bon → auf Seitenhöhe verkleinert
+  near(s.h, 255); near(s.w, 42.5);
+  s = printSize(1414, 2000, false, 174, 255);      // Foto A4-Rechnung → Seitenbreite
+  near(s.w, 174);
+  s = printSize(454, 1200, true, 174, 255);        // PDF-Bon 80 mm (Faktor 2) → echte Größe
+  near(s.w, 80.1);
+  s = printSize(1190, 1684, true, 174, 255);       // PDF A4 → eingepasst
+  assert.ok(s.w <= 174 && s.h <= 255);
+  assert.equal(printSize(0, 0, false, 174, 255), null);
+}
+console.log('printSize ok');
