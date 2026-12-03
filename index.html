@@ -256,6 +256,12 @@
         <span class="hint">Mit Finger oder Maus unterschreiben, oder leer lassen und auf dem Ausdruck von Hand unterschreiben.</span>
         <button type="button" class="ghost small" id="btnSigClear">Löschen</button>
       </div>
+      <div class="sig-tools">
+        <button type="button" class="small" id="btnSigUse" hidden>Gespeicherte Unterschrift verwenden</button>
+        <label class="ghost small file-btn">Unterschrift als PNG hochladen<input type="file" id="sigFile" accept="image/png,image/jpeg,image/webp"></label>
+        <button type="button" class="ghost small" id="btnSigSave" hidden>Für Gastgeber speichern</button>
+      </div>
+      <p class="hint sig-status" id="sigStatus"></p>
     </div>
     </div>
   </section>
@@ -297,7 +303,7 @@
   <div class="stamm" id="stammLists"></div>
   <section class="card">
     <h2>Stammdaten als Excel-Datei (CSV)</h2>
-    <p class="hint">Alle Stammdaten (Firma, Gastgeber, Kunden, Mitarbeiter, Locations und Anlässe) in einer Datei, die sich mit Excel öffnen und bearbeiten lässt. Beim Import werden neue Einträge ergänzt, vorhandene bleiben erhalten. Das Logo ist nicht enthalten.</p>
+    <p class="hint">Alle Stammdaten (Firma, Gastgeber, Kunden, Mitarbeiter, Locations und Anlässe) in einer Datei, die sich mit Excel öffnen und bearbeiten lässt. Beim Import werden neue Einträge ergänzt, vorhandene bleiben erhalten. Logo und gespeicherte Unterschriften sind nicht enthalten.</p>
     <div class="row-actions start">
       <button type="button" class="small" id="btnExport">Als Excel (CSV) exportieren</button>
       <label class="ghost small file-btn">Aus Excel (CSV) importieren<input type="file" id="importFile" accept=".csv,text/csv,application/json,.json,text/plain"></label>
@@ -325,7 +331,7 @@
     </div>
     <p class="status" id="delYearStatus"></p>
   </section>
-  <p class="hint app-version">App-Version 33 · Teamessen (nur Mitarbeiter) zu 100 % abzugsfähig</p>
+  <p class="hint app-version">App-Version 34 · Unterschrift als PNG hochladen und je Gastgeber speichern</p>
 </div>
 </main>
 

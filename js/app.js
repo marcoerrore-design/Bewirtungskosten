@@ -221,14 +221,14 @@ function renderStamm() {
     </details>`;
   $('stammLists').innerHTML =
     block('Locations', 'places', indexed(store.places, byName), (p) => `<button type="button" class="linkish" data-edit="${p.id}" title="bearbeiten">${esc(p.name)} ✎</button> <small>${esc(p.zip)} ${esc(p.city)}</small>`) +
-    block('Gastgeber', 'hosts', store.hosts.map((g, i) => ({ g, i })), (h) => `${esc(h.name)} <small>${esc(h.role || '')}</small>`) +
+    block('Gastgeber', 'hosts', store.hosts.map((g, i) => ({ g, i })), (h) => `${esc(h.name)} <small>${esc(h.role || '')}</small>${h.signature ? ` <small class="sig-mark" title="Unterschrift gespeichert">✍ Unterschrift</small> <button type="button" class="ghost small sig-del" data-sig-del="${h.id}">Unterschrift entfernen</button>` : ''}`) +
     blockIdx('Kunden / Geschäftspartner', 'guests', 'kunden', indexed(store.guests, byGuest, (g) => !isEmp(g)), (g) => `${esc(g.name)} <small>${esc(g.company || '')}</small>`) +
     blockIdx('Mitarbeiter', 'guests', 'mitarbeiter', indexed(store.guests, byGuest, isEmp), (g) => `${esc(g.name)} <small>${esc(g.company || '')}</small>`, '<button type="button" class="ghost small" data-add-emp>+ Mitarbeiter hinzufügen</button>') +
     block('Anlässe', 'occasions', store.occasions.map((g, i) => ({ g, i })), (o) => esc(o));
   const f = store.settings;
   if ($('firmaSum')) $('firmaSum').textContent = [f.company, f.city].filter(Boolean).join(', ') || 'Logo, Name und Adresse';
 }
-function renderAll() { updateLocState(); for (const k of EXTRA) updateLocStateK(k); renderHosts(); renderOccasions(); renderGuestLists(); renderChips(); renderStamm(); }
+function renderAll() { updateLocState(); for (const k of EXTRA) updateLocStateK(k); renderHosts(); renderOccasions(); renderGuestLists(); renderChips(); renderStamm(); updateSigTools(); }
 
 // ---------- Ort / PLZ ----------
 function placeFromFields() {
@@ -969,20 +969,89 @@ function initSignature() {
   const pos = (e) => { const r = cv.getBoundingClientRect(); return [(e.clientX - r.left) * cv.width / r.width, (e.clientY - r.top) * cv.height / r.height]; };
   cv.addEventListener('pointerdown', (e) => { drawing = true; cv.setPointerCapture(e.pointerId); ctx.beginPath(); ctx.moveTo(...pos(e)); e.preventDefault(); });
   cv.addEventListener('pointermove', (e) => { if (!drawing) return; ctx.lineTo(...pos(e)); ctx.stroke(); dirty = true; });
-  const end = () => { if (drawing && dirty) { form.signature = cv.toDataURL('image/png'); changed(); } drawing = false; };
+  const end = () => { if (drawing && dirty) { form.signature = cv.toDataURL('image/png'); changed(); updateSigTools(); } drawing = false; };
   cv.addEventListener('pointerup', end); cv.addEventListener('pointercancel', end);
-  const clear = () => { ctx.clearRect(0, 0, cv.width, cv.height); form.signature = null; dirty = false; };
-  $('btnSigClear').onclick = () => { clear(); changed(); };
+  const clear = () => { ctx.clearRect(0, 0, cv.width, cv.height); form.signature = null; dirty = false; updateSigTools(); };
+  $('btnSigClear').onclick = () => { clear(); $('sigStatus').textContent = ''; changed(); };
   return {
     clear,
     set(src) {
       clear();
       if (!src) return;
       const img = new Image();
-      img.onload = () => { ctx.drawImage(img, 0, 0, cv.width, cv.height); };
-      img.src = src; form.signature = src; dirty = true;
+      // Seitenverhältnis beibehalten und mittig ins Feld setzen
+      img.onload = () => {
+        const s = Math.min(cv.width / img.naturalWidth, cv.height / img.naturalHeight, 1.5);
+        const w = img.naturalWidth * s, h = img.naturalHeight * s;
+        ctx.drawImage(img, (cv.width - w) / 2, (cv.height - h) / 2, w, h);
+      };
+      img.src = src; form.signature = src; dirty = true; updateSigTools();
     },
   };
+}
+const currentHost = () => store.hosts.find((h) => h.id === $('fHost').value);
+// Knöpfe „Gespeicherte verwenden“ / „Für Gastgeber speichern“ passend zum gewählten Gastgeber
+function updateSigTools() {
+  const h = currentHost();
+  const use = $('btnSigUse'), sv = $('btnSigSave');
+  if (!use) return;
+  use.hidden = !(h && h.signature) || form.signature === h.signature;
+  use.textContent = 'Gespeicherte Unterschrift verwenden';
+  sv.hidden = !(h && form.signature) || form.signature === h.signature;
+  if (h) sv.textContent = h.signature ? `Für ${h.name} speichern (ersetzt die alte)` : `Für ${h.name} speichern`;
+}
+// Hochgeladenes Bild aufbereiten: weißen Hintergrund durchsichtig machen, Ränder abschneiden, höchstens 900 × 300 px
+async function signatureFromFile(file) {
+  const url = await fileToDataUrl(file);
+  const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = url; });
+  const w0 = img.naturalWidth, h0 = img.naturalHeight;
+  if (!w0 || !h0) throw new Error('leer');
+  const s0 = Math.min(1, 2400 / Math.max(w0, h0));
+  const cv = document.createElement('canvas');
+  cv.width = Math.max(1, Math.round(w0 * s0)); cv.height = Math.max(1, Math.round(h0 * s0));
+  const ctx = cv.getContext('2d');
+  ctx.drawImage(img, 0, 0, cv.width, cv.height);
+  const id = ctx.getImageData(0, 0, cv.width, cv.height), d = id.data;
+  let x0 = cv.width, y0 = cv.height, x1 = -1, y1 = -1;
+  for (let y = 0; y < cv.height; y++) for (let x = 0; x < cv.width; x++) {
+    const k = (y * cv.width + x) * 4;
+    const light = Math.min(d[k], d[k + 1], d[k + 2]);
+    // fast weiß -> durchsichtig, hellgrau weich ausblenden
+    if (light > 235) d[k + 3] = 0;
+    else if (light > 200) d[k + 3] = Math.round(d[k + 3] * (235 - light) / 35);
+    if (d[k + 3] > 24) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+  }
+  if (x1 < 0) throw new Error('leer');
+  ctx.putImageData(id, 0, 0);
+  const pad = 6;
+  x0 = Math.max(0, x0 - pad); y0 = Math.max(0, y0 - pad); x1 = Math.min(cv.width - 1, x1 + pad); y1 = Math.min(cv.height - 1, y1 + pad);
+  const cw = x1 - x0 + 1, ch = y1 - y0 + 1;
+  const s = Math.min(1, 900 / cw, 300 / ch);
+  const out = document.createElement('canvas');
+  out.width = Math.max(1, Math.round(cw * s)); out.height = Math.max(1, Math.round(ch * s));
+  out.getContext('2d').drawImage(cv, x0, y0, cw, ch, 0, 0, out.width, out.height);
+  return out.toDataURL('image/png');
+}
+async function uploadSignature(file) {
+  const st = $('sigStatus');
+  try {
+    sig.set(await signatureFromFile(file));
+    changed();
+    const h = currentHost();
+    st.textContent = h ? `✓ Unterschrift übernommen. Mit „Für ${h.name} speichern“ steht sie bei jeder Abrechnung zur Verfügung.` : '✓ Unterschrift übernommen.';
+  } catch { st.textContent = 'Das Bild konnte nicht gelesen werden oder ist leer. Bitte eine PNG-Datei mit der Unterschrift wählen.'; }
+}
+function saveSignatureForHost() {
+  const h = currentHost();
+  if (!h || !form.signature) return;
+  h.signature = form.signature; save(); renderStamm(); updateSigTools();
+  $('sigStatus').textContent = `✓ Unterschrift für ${h.name} gespeichert.`;
+}
+function useSavedSignature() {
+  const h = currentHost();
+  if (!h?.signature) return;
+  sig.set(h.signature); changed();
+  $('sigStatus').textContent = `✓ Gespeicherte Unterschrift von ${h.name} eingesetzt.`;
 }
 
 // ---------- Druckansicht ----------
@@ -1330,6 +1399,7 @@ function importJson(s) {
   const mergeBy = (a, b, key) => { for (const x of b || []) if (!a.some((y) => key(y) === key(x))) a.push(x); };
   mergeBy(store.places, s.places, (p) => p.id || p.name + p.city);
   mergeBy(store.hosts, s.hosts, (h) => h.id || h.name);
+  for (const h of s.hosts || []) { const x = store.hosts.find((y) => (y.id || y.name) === (h.id || h.name)); if (x && h.signature && !x.signature) x.signature = h.signature; }
   mergeBy(store.guests, s.guests, (g) => g.name + '|' + (g.company || ''));
   for (const o of s.occasions || []) if (!store.occasions.includes(o)) store.occasions.push(o);
   if (s.settings) store.settings = { ...s.settings, ...Object.fromEntries(Object.entries(store.settings).filter(([, v]) => v)) };
@@ -1471,13 +1541,16 @@ function bind() {
   $('fCountry').addEventListener('change', () => { onZipInput(); syncCountryAmounts(); updateAmounts(); });
   $('fCity').addEventListener('input', () => { form.autoCity = false; });
 
-  $('fHost').onchange = () => { store.settings.lastHostId = $('fHost').value; save(); };
+  $('fHost').onchange = () => { store.settings.lastHostId = $('fHost').value; save(); updateSigTools(); };
+  $('sigFile').addEventListener('change', (e) => { if (e.target.files[0]) uploadSignature(e.target.files[0]); e.target.value = ''; });
+  $('btnSigSave').onclick = saveSignatureForHost;
+  $('btnSigUse').onclick = useSavedSignature;
   $('btnAddHost').onclick = async () => {
     const v = await ask('Gastgeber anlegen', [{ label: 'Name', required: true }, { label: 'Funktion / Firma (optional)' }]);
     if (!v || !v[0]) return;
     const h = { id: uid(), name: v[0], role: v[1] };
     store.hosts.push(h); store.settings.lastHostId = h.id; save();
-    renderHosts(); $('fHost').value = h.id; renderStamm(); changed();
+    renderHosts(); $('fHost').value = h.id; renderStamm(); changed(); updateSigTools();
   };
   $('btnAddGuest').onclick = async () => pushGuest(await addGuest(false));
   $('btnAddEmp').onclick = async () => pushGuest(await addGuest(true));
@@ -1532,6 +1605,12 @@ function bind() {
   $('stammLists').addEventListener('click', (e) => {
     const ed = e.target.closest('[data-edit]'); if (ed) return editLocation(ed.dataset.edit);
     const mv = e.target.closest('[data-move]'); if (mv) return moveGuest(Number(mv.dataset.move));
+    const sd = e.target.closest('[data-sig-del]');
+    if (sd) {
+      const h = store.hosts.find((x) => x.id === sd.dataset.sigDel); if (!h) return;
+      return confirmDlg('Unterschrift entfernen', `Gespeicherte Unterschrift von ${h.name} entfernen? Bereits erstellte Abrechnungen behalten ihre Unterschrift.`, 'Entfernen')
+        .then((ok) => { if (ok) { delete h.signature; save(); renderStamm(); updateSigTools(); } });
+    }
     if (e.target.closest('[data-add-emp]')) { stammOpen.add('mitarbeiter'); return addGuest(true).then(() => { renderGuestLists(); renderStamm(); }); }
     const b = e.target.closest('button.x'); if (!b) return;
     store[b.dataset.kind].splice(Number(b.dataset.i), 1); save(); renderAll();
