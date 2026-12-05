@@ -76,6 +76,7 @@ function ask(title, fields, okLabel = 'Speichern', html = '') {
   $('dlgBody').innerHTML = html + fields.map((f, i) => f.options
     ? `<label>${esc(f.label)}<select data-i="${i}">${f.options.map((o) => `<option value="${esc(o.value ?? o)}" ${(o.value ?? o) === f.value ? 'selected' : ''}>${esc(o.label ?? o)}</option>`).join('')}</select></label>`
     : `<label>${esc(f.label)}<input data-i="${i}" value="${esc(f.value || '')}" ${f.required ? 'required' : ''} autocomplete="off"></label>`).join('');
+  dlg.returnValue = ''; // sonst gilt Esc nach einem früheren „Speichern“ als Bestätigung
   dlg.showModal();
   setTimeout(() => dlg.querySelector('input')?.focus(), 30);
   return new Promise((resolve) => {
@@ -85,6 +86,26 @@ function ask(title, fields, okLabel = 'Speichern', html = '') {
     }, { once: true });
   });
 }
+
+// Abbrechen, Esc und Klick neben den Dialog schließen ohne Speichern.
+// Bestätigen mit lauter leeren Feldern gilt ebenfalls als Abbrechen statt als Pflichtfeld-Fehler.
+(() => {
+  const dlg = $('dlg');
+  dlg.querySelector('button[value="cancel"]').formNoValidate = true;
+  $('dlgOk').addEventListener('click', (e) => {
+    const inputs = [...dlg.querySelectorAll('#dlgBody input[data-i]')];
+    if (inputs.length && inputs.every((x) => !x.value.trim())) { e.preventDefault(); dlg.close('cancel'); }
+  });
+  // Nur schließen, wenn Drücken und Loslassen beide außerhalb des Dialogs liegen (kein Schließen beim Markieren von Text)
+  const outside = (e) => {
+    if (e.target !== dlg) return false;
+    const r = dlg.getBoundingClientRect();
+    return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+  };
+  let downOutside = false;
+  dlg.addEventListener('pointerdown', (e) => { downOutside = outside(e); });
+  dlg.addEventListener('click', (e) => { if (downOutside && outside(e)) dlg.close('cancel'); downOutside = false; });
+})();
 
 // ---------- Auswahllisten ----------
 function renderCountry() {
