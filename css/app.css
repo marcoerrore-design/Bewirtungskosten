@@ -190,7 +190,7 @@ dialog h3 { text-transform: none; letter-spacing: 0; font-size: 16px; color: var
 .p-note { font-size: 9.5pt; color: #333; margin: 12px 0 0; }
 .p-sign { display: grid; grid-template-columns: 1fr 1.2fr; gap: 28px; margin-top: 44px; }
 .p-sign-val { min-height: 56px; display: flex; align-items: flex-end; padding: 0 2px 2px; }
-.p-sign-val.sig img { max-height: 70px; max-width: 100%; }
+.p-sign-val.sig img { max-height: 12mm; max-width: min(45mm, 100%); }
 .p-line { border-top: 1px solid #000; font-size: 9pt; padding-top: 3px; }
 .p-receipt { text-align: center; }
 .p-receipt-h { font-size: 9pt; color: #444; text-align: left; margin-bottom: 6px; }

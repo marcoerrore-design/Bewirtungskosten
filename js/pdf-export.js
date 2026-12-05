@@ -126,7 +126,8 @@ async function build(d) {
   if (d.signPlaceDate) doc.text(d.signPlaceDate, M, y - 2);
   if (d.signature) {
     const s = await imageSize(d.signature);
-    if (s) { const h = 20, w = Math.min(R - sx, h * s.w / s.h); doc.addImage(d.signature, 'PNG', sx, y - h - 1, w, h); }
+    // In ein Feld von höchstens 45 × 12 mm einpassen (übliche Unterschriftsgröße), Seitenverhältnis bleibt erhalten
+    if (s) { const k = Math.min(45 / s.w, 12 / s.h), w = s.w * k, h = s.h * k; doc.addImage(d.signature, 'PNG', sx, y - h - 1, w, h); }
   }
   doc.setDrawColor(0); doc.setLineWidth(0.3);
   doc.line(M, y, M + 70, y); doc.line(sx, y, R, y);
