@@ -112,26 +112,30 @@ function blackWhite(cv) {
   ctx.putImageData(img, 0, 0);
 }
 
-let dlg;
+let dlg, dlgLang;
+const T = (x) => (root.I18n ? root.I18n.t(x) : x);
 function ensureDialog() {
-  if (dlg) return dlg;
+  const lang = root.I18n ? root.I18n.lang() : 'de';
+  if (dlg && dlgLang === lang) return dlg;
+  if (dlg) dlg.remove(); // Sprache gewechselt: neu aufbauen
+  dlgLang = lang;
   dlg = document.createElement('dialog');
   dlg.className = 'crop-dlg';
   dlg.innerHTML = `
-    <h3>Beleg zuschneiden</h3>
+    <h3>${T('Beleg zuschneiden')}</h3>
     <div class="crop-stage"><div class="crop-inner"><canvas></canvas>
       <div class="crop-box">${['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'].map((h) => `<span class="h ${h}" data-h="${h}"></span>`).join('')}</div>
     </div></div>
-    <p class="hint crop-hint">Rahmen an den Ecken oder Kanten auf den Beleg ziehen.</p>
+    <p class="hint crop-hint">${T('Rahmen an den Ecken oder Kanten auf den Beleg ziehen.')}</p>
     <div class="crop-tools">
-      <button type="button" class="ghost small" data-a="left" aria-label="nach links drehen">↺ Drehen</button>
-      <button type="button" class="ghost small" data-a="right" aria-label="nach rechts drehen">↻ Drehen</button>
-      <button type="button" class="ghost small" data-a="auto">Automatisch</button>
-      <button type="button" class="ghost small" data-a="full">Ganzes Bild</button>
+      <button type="button" class="ghost small" data-a="left" aria-label="${T('nach links drehen')}">↺ ${T('Drehen')}</button>
+      <button type="button" class="ghost small" data-a="right" aria-label="${T('nach rechts drehen')}">↻ ${T('Drehen')}</button>
+      <button type="button" class="ghost small" data-a="auto">${T('Automatisch')}</button>
+      <button type="button" class="ghost small" data-a="full">${T('Ganzes Bild')}</button>
     </div>
     <div class="dlg-actions">
-      <button type="button" class="ghost" data-a="cancel">Abbrechen</button>
-      <button type="button" class="primary" data-a="ok">Übernehmen</button>
+      <button type="button" class="ghost" data-a="cancel">${T('Abbrechen')}</button>
+      <button type="button" class="primary" data-a="ok">${T('Übernehmen')}</button>
     </div>`;
   document.body.appendChild(dlg);
   return dlg;

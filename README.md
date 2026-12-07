@@ -11,6 +11,7 @@ Kleine Web-App für Bewirtungskostenbelege nach § 4 Abs. 5 Satz 1 Nr. 2 EStG.
 - Auslandseinsatzentgelt, Vorsteuer, 70/30-Aufteilung, Unterschrift per Finger/Maus oder als PNG hochladen; die Unterschrift lässt sich je Gastgeber speichern und mit einem Tipp in jede Abrechnung übernehmen (weißer Hintergrund wird automatisch durchsichtig).
 - Teamessen: Stehen nur Mitarbeiter auf der Abrechnung, gilt sie als interne Bewirtung und wird zu 100 % als Betriebsausgabe ausgewiesen (R 4.10 Abs. 7 EStR), mit passendem Anlass und Hinweisen zu Lohnsteuer/110-€-Freibetrag.
 - Druckansicht A4 mit Beleg als Anlage; „Als PDF speichern“ im Druckdialog.
+- Sprache Deutsch oder Englisch (Einstellungen → „Sprache / Language“): gilt für die ganze Oberfläche und das erzeugte PDF und wird mit den Stammdaten gespeichert. Texte stehen in `js/i18n.js` (deutscher Text = Schlüssel), Test: `node test/i18n.test.mjs`.
 
 ## Auf Handy und Tablet
 
@@ -30,6 +31,7 @@ Für die PLZ-Suche braucht der Browser Internet. Später kann der Ordner unverä
 
 - `index.html`, `css/app.css` – Oberfläche und Druck-Layout
 - `js/app.js` – Formular, Stammdaten, Druckansicht
+- `js/i18n.js` – Übersetzungen Deutsch/Englisch, Datumsformat, Umschalten der festen Seitentexte
 - `js/receipt.js` – Auslesen von Bons (Heuristiken), Tests: `node test/receipt.test.mjs`
 - `js/crop.js` – Zuschneiden und Drehen der Belegfotos
 - `js/plz.js` – Postleitzahlen-Suche
