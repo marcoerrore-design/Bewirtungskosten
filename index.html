@@ -90,10 +90,10 @@
     <div class="grid g2">
       <label>Tag der Bewirtung<input type="date" id="fDate" required></label>
       <label>Art
-        <select id="fPlaceType"><option>Restaurant</option><option>Hotel</option><option>Sonstiges</option></select>
+        <select id="fPlaceType"><option value="Restaurant">Restaurant</option><option value="Hotel">Hotel</option><option value="Sonstiges">Sonstiges</option></select>
       </label>
       <label class="col2">Mahlzeit
-        <select id="fMeal"><option value="">– bitte wählen –</option><option>Frühstück</option><option>Brunch</option><option>Mittagessen</option><option>Abendessen</option><option value="Getränke">Nur Getränke (keine Mahlzeit)</option></select>
+        <select id="fMeal"><option value="">– bitte wählen –</option><option value="Frühstück">Frühstück</option><option value="Brunch">Brunch</option><option value="Mittagessen">Mittagessen</option><option value="Abendessen">Abendessen</option><option value="Getränke">Nur Getränke (keine Mahlzeit)</option></select>
       </label>
     </div>
     <label for="fLocation">Location</label>
@@ -127,10 +127,10 @@
       <div class="loc2-head"><b>2. Location</b><span class="loc-order"><button type="button" class="ghost small" id="btnLoc2Up" aria-label="2. Location nach oben" title="nach oben">▲</button><button type="button" class="ghost small" id="btnLoc2Down" aria-label="2. Location nach unten" title="nach unten">▼</button></span><button type="button" class="ghost small danger" id="btnLoc2Del">Entfernen</button></div>
       <p class="hint">z. B. Essen im Restaurant, danach Getränke in der Bar. Die Beträge beider Locations werden über die Belege zusammengerechnet.</p>
       <label>Art
-        <select id="f2PlaceType"><option>Restaurant</option><option>Hotel</option><option>Sonstiges</option></select>
+        <select id="f2PlaceType"><option value="Restaurant">Restaurant</option><option value="Hotel">Hotel</option><option value="Sonstiges">Sonstiges</option></select>
       </label>
       <label>Mahlzeit
-        <select id="f2Meal"><option value="">– bitte wählen –</option><option>Frühstück</option><option>Brunch</option><option>Mittagessen</option><option>Abendessen</option><option value="Getränke">Nur Getränke (keine Mahlzeit)</option></select>
+        <select id="f2Meal"><option value="">– bitte wählen –</option><option value="Frühstück">Frühstück</option><option value="Brunch">Brunch</option><option value="Mittagessen">Mittagessen</option><option value="Abendessen">Abendessen</option><option value="Getränke">Nur Getränke (keine Mahlzeit)</option></select>
       </label>
       <label>Location<input id="f2Location" autocomplete="off" list="placeNames" placeholder="Location wählen oder neu eintippen"></label>
       <datalist id="placeNames"></datalist>
@@ -149,10 +149,10 @@
       <div class="loc2-head"><b>3. Location</b><span class="loc-order"><button type="button" class="ghost small" id="btnLoc3Up" aria-label="3. Location nach oben" title="nach oben">▲</button></span><button type="button" class="ghost small danger" id="btnLoc3Del">Entfernen</button></div>
       <p class="hint">Die Beträge aller Locations werden über die Belege zusammengerechnet.</p>
       <label>Art
-        <select id="f3PlaceType"><option>Restaurant</option><option>Hotel</option><option>Sonstiges</option></select>
+        <select id="f3PlaceType"><option value="Restaurant">Restaurant</option><option value="Hotel">Hotel</option><option value="Sonstiges">Sonstiges</option></select>
       </label>
       <label>Mahlzeit
-        <select id="f3Meal"><option value="">– bitte wählen –</option><option>Frühstück</option><option>Brunch</option><option>Mittagessen</option><option>Abendessen</option><option value="Getränke">Nur Getränke (keine Mahlzeit)</option></select>
+        <select id="f3Meal"><option value="">– bitte wählen –</option><option value="Frühstück">Frühstück</option><option value="Brunch">Brunch</option><option value="Mittagessen">Mittagessen</option><option value="Abendessen">Abendessen</option><option value="Getränke">Nur Getränke (keine Mahlzeit)</option></select>
       </label>
       <label>Location<input id="f3Location" autocomplete="off" list="placeNames" placeholder="Location wählen oder neu eintippen"></label>
       <label>Straße, Hausnummer<input id="f3Street" autocomplete="off"></label>
@@ -279,6 +279,12 @@
     <button type="button" class="back-btn" id="btnSettingsBack">‹ Übersicht</button>
   </header>
   <h1 class="edit-title">Einstellungen und Stammdaten</h1>
+  <section class="card lang-card">
+    <label>Sprache / Language
+      <select id="sLang"><option value="de">Deutsch</option><option value="en">English</option></select>
+    </label>
+    <p class="hint">Sprache der Oberfläche und der erstellten PDF-Abrechnung.</p>
+  </section>
   <details class="card fold" id="foldFirma">
     <summary><span><b>Firma</b><small id="firmaSum">Logo, Name und Adresse</small></span></summary>
     <div class="fold-body">
@@ -331,7 +337,7 @@
     </div>
     <p class="status" id="delYearStatus"></p>
   </section>
-  <p class="hint app-version">App-Version 34 · Unterschrift als PNG hochladen und je Gastgeber speichern</p>
+  <p class="hint app-version">App-Version 35 · Spracheinstellung Deutsch/Englisch</p>
 </div>
 </main>
 
@@ -349,6 +355,7 @@
   </form>
 </dialog>
 
+<script src="js/i18n.js"></script>
 <script src="js/receipt.js"></script>
 <script src="js/plz.js"></script>
 <script src="js/db.js"></script>

@@ -50,7 +50,9 @@ function foodCheck(foods) {
   const status = !list.length ? 'none' : open.length ? 'open' : food.length ? 'food' : 'drinks';
   return { total: list.length, open, food, drinks, status };
 }
-const nos = (a) => (a.length > 1 ? 'Belege ' + a.slice(0, -1).join(', ') + ' und ' + a[a.length - 1] : 'Beleg ' + a[0]);
+// Texte über I18n (Deutsch/Englisch); ohne I18n (Tests unter Node) deutsch
+const T = (s, v) => (root.I18n ? root.I18n.t(s, v) : String(s).replace(/\{(\w+)\}/g, (m, k) => (v && k in v ? v[k] : m)));
+const nos = (a) => (a.length > 1 ? T('Belege {list} und {last}', { list: a.slice(0, -1).join(', '), last: a[a.length - 1] }) : T('Beleg {n}', { n: a[0] }));
 const norm = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z]/g, '');
 const r2 = (n) => Math.round(n * 100) / 100;
 
@@ -85,17 +87,17 @@ function compute({ country, city, date, meal, claim = true, foods, places = [] }
   const multi = locs.length > 1;
   const rate = rateFor(cc, city, year);
   const check = foodCheck(foods);
-  const at = (l) => (multi ? ` bei der ${l.no}. Location` : '');
+  const at = (l) => (multi ? T(' bei der {n}. Location', { n: l.no }) : '');
   if (claim === false) return { ok: true, rate, meal, mealKind: kindOf(meal), noClaim: true, drinksOnly: meal === DRINKS, check, multi, items: [], share: 0, cut: 0, restFull: 0, restPartial: 0 };
   if (check.status === 'open') return { ok: false, pending: true, rate, meal, check, multi,
-    reason: `Noch offen: Erst alle Belege auf Speisen prüfen (${nos(check.open)} ${check.open.length > 1 ? 'sind' : 'ist'} noch nicht geprüft). Bis dahin wird nicht über die Kürzung entschieden.` };
+    reason: T(check.open.length > 1 ? 'Noch offen: Erst alle Belege auf Speisen prüfen ({list} sind noch nicht geprüft). Bis dahin wird nicht über die Kürzung entschieden.' : 'Noch offen: Erst alle Belege auf Speisen prüfen ({list} ist noch nicht geprüft). Bis dahin wird nicht über die Kürzung entschieden.', { list: nos(check.open) }) };
   // Alle Belege nur Getränke: an keiner Location eine Mahlzeit
   if (check.status === 'drinks') for (const l of locs) l.meal = DRINKS;
   if (check.status === 'food' && locs.every((l) => l.meal === DRINKS)) return { ok: false, rate, meal, check, multi,
-    reason: `${nos(check.food)} ${check.food.length > 1 ? 'enthalten' : 'enthält'} Speisen. Bitte unter „Mahlzeit“${multi ? ' bei der passenden Location' : ''} Frühstück, Brunch, Mittag- oder Abendessen wählen.` };
-  if (!rate) return { ok: false, reason: 'Für dieses Land ist keine Pauschale hinterlegt.' };
+    reason: T(check.food.length > 1 ? '{list} enthalten Speisen. Bitte unter „Mahlzeit“{where} Frühstück, Brunch, Mittag- oder Abendessen wählen.' : '{list} enthält Speisen. Bitte unter „Mahlzeit“{where} Frühstück, Brunch, Mittag- oder Abendessen wählen.', { list: nos(check.food), where: multi ? T(' bei der passenden Location') : '' }) };
+  if (!rate) return { ok: false, reason: T('Für dieses Land ist keine Pauschale hinterlegt.') };
   const missing = locs.find((l) => l.meal !== DRINKS && !SHARE[l.meal]);
-  if (missing) return { ok: false, rate, check, multi, reason: `Bitte unter „Tag und Ort“ die Mahlzeit${at(missing)} auswählen.` };
+  if (missing) return { ok: false, rate, check, multi, reason: T('Bitte unter „Tag und Ort“ die Mahlzeit{where} auswählen.', { where: at(missing) }) };
   const seen = new Set();
   const items = locs.map((l) => {
     const r = rateFor(cc, l.city, year) || rate;

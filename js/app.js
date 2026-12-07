@@ -11,14 +11,15 @@ const eur = new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR' 
 const num2 = new Intl.NumberFormat('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const r2 = (n) => Math.round(n * 100) / 100;
 const todayIso = () => new Date().toISOString().slice(0, 10);
-const deDate = (iso) => (iso ? iso.split('-').reverse().join('.') : '');
-const WEEKDAYS = ['Sonntag', 'Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag'];
-// "2026-11-15" -> "Sonntag, 15.11.2026"
-const deDateLong = (iso) => {
-  if (!iso) return '';
-  const [y, m, d] = iso.split('-').map(Number);
-  return `${WEEKDAYS[new Date(y, m - 1, d).getDay()]}, ${deDate(iso)}`;
-};
+// Sprache (Deutsch/Englisch): Texte über t(), Datumsangaben je Sprache; gespeicherte Werte bleiben deutsch
+const { t } = window.I18n;
+// "2026-11-15" -> "15.11.2026" bzw. "15/11/2026"
+const deDate = (iso) => window.I18n.date(iso);
+// "2026-11-15" -> "Sonntag, 15.11.2026" bzw. "Sunday, 15 November 2026"
+const deDateLong = (iso) => window.I18n.dateLong(iso);
+// Mahlzeit(en) anzeigen, z. B. „Frühstück + Abendessen“
+const tMeal = (m) => String(m || '').split(' + ').map((x) => t(x)).join(' + ');
+const cName = (c) => (c ? t(c.name) : '');
 
 // ---------- Speicher (Stammdaten im Browser) ----------
 const STORE_KEY = 'bewirtung.store.v1';
@@ -67,12 +68,12 @@ function freshForm() {
 function confirmDlg(title, text, okLabel = 'OK') {
   return ask(title, [], okLabel, `<p class="dlg-text">${esc(text)}</p>`).then((v) => v !== null);
 }
-function ask(title, fields, okLabel = 'Speichern', html = '') {
+function ask(title, fields, okLabel = t('Speichern'), html = '') {
   const dlg = $('dlg');
   $('dlgTitle').textContent = title;
   $('dlgOk').textContent = okLabel;
   $('dlgOk').hidden = !okLabel;
-  dlg.querySelector('button[value="cancel"]').textContent = okLabel ? 'Abbrechen' : 'Schließen';
+  dlg.querySelector('button[value="cancel"]').textContent = okLabel ? t('Abbrechen') : t('Schließen');
   $('dlgBody').innerHTML = html + fields.map((f, i) => f.options
     ? `<label>${esc(f.label)}<select data-i="${i}">${f.options.map((o) => `<option value="${esc(o.value ?? o)}" ${(o.value ?? o) === f.value ? 'selected' : ''}>${esc(o.label ?? o)}</option>`).join('')}</select></label>`
     : `<label>${esc(f.label)}<input data-i="${i}" value="${esc(f.value || '')}" ${f.required ? 'required' : ''} autocomplete="off"></label>`).join('');
@@ -109,8 +110,11 @@ function ask(title, fields, okLabel = 'Speichern', html = '') {
 
 // ---------- Auswahllisten ----------
 function renderCountry() {
-  $('fCountry').innerHTML = COUNTRIES.map((c) => `<option value="${c.code}">${c.code} – ${esc(c.name)}</option>`).join('');
+  const keep = [$('fCountry').value, $('sCountry').value];
+  $('fCountry').innerHTML = COUNTRIES.map((c) => `<option value="${c.code}">${c.code} – ${esc(cName(c))}</option>`).join('');
   $('sCountry').innerHTML = $('fCountry').innerHTML;
+  if (keep[0]) $('fCountry').value = keep[0];
+  if (keep[1]) $('sCountry').value = keep[1];
 }
 // ---------- Alphabetische Sortierung (deutsch: Umlaute, Groß/Klein egal, Zahlen natürlich) ----------
 const collator = new Intl.Collator('de', { sensitivity: 'base', numeric: true });
@@ -134,10 +138,10 @@ function renderLocList() {
   if (locActive >= items.length) locActive = items.length - 1;
   $('locList').innerHTML = items.length
     ? items.map((p, i) => `<li role="option" data-id="${p.id}" class="${i === locActive ? 'active' : ''}${p.id === form.locationId ? ' current' : ''}">
-        <span class="loc-main"><b>${esc(p.name)}</b><small>${esc(p.type || 'Restaurant')}${p.city ? ' · ' + esc([p.zip, p.city].filter(Boolean).join(' ')) : ''}</small></span>
-        <button type="button" class="loc-act" data-edit="${p.id}" aria-label="bearbeiten" title="bearbeiten">✎</button>
-        <button type="button" class="loc-act" data-del="${p.id}" aria-label="löschen" title="löschen">×</button></li>`).join('')
-    : `<li class="empty">${store.places.length ? 'Kein Treffer. Adresse ergänzen und mit „Location speichern“ neu anlegen.' : 'Noch keine Locations gespeichert. Namen eintippen, Adresse ergänzen und „Location speichern“ klicken.'}</li>`;
+        <span class="loc-main"><b>${esc(p.name)}</b><small>${esc(t(p.type || 'Restaurant'))}${p.city ? ' · ' + esc([p.zip, p.city].filter(Boolean).join(' ')) : ''}</small></span>
+        <button type="button" class="loc-act" data-edit="${p.id}" aria-label="${t('bearbeiten')}" title="${t('bearbeiten')}">✎</button>
+        <button type="button" class="loc-act" data-del="${p.id}" aria-label="${t('löschen')}" title="${t('löschen')}">×</button></li>`).join('')
+    : `<li class="empty">${store.places.length ? t('Kein Treffer. Adresse ergänzen und mit „Location speichern“ neu anlegen.') : t('Noch keine Locations gespeichert. Namen eintippen, Adresse ergänzen und „Location speichern“ klicken.')}</li>`;
 }
 function openLoc(open) {
   locOpen = open; locActive = -1;
@@ -155,22 +159,22 @@ function selectLocation(p) {
 function updateLocState() {
   const p = selectedLocation();
   $('btnDelPlace').hidden = !p;
-  $('btnSavePlace').textContent = p ? 'Änderungen speichern' : 'Location speichern';
+  $('btnSavePlace').textContent = p ? t('Änderungen speichern') : t('Location speichern');
   $('locState').textContent = p
-    ? `Gespeicherte Location (${p.type || 'Restaurant'}).`
-    : ($('fLocation').value.trim() ? 'Neue Location. Mit „Location speichern“ in die Liste aufnehmen.' : '');
+    ? t('Gespeicherte Location ({type}).', { type: t(p.type || 'Restaurant') })
+    : ($('fLocation').value.trim() ? t('Neue Location. Mit „Location speichern“ in die Liste aufnehmen.') : '');
 }
 async function editLocation(id) {
   const p = store.places.find((x) => x.id === id);
   if (!p) return;
   openLoc(false);
-  const v = await ask('Location bearbeiten', [
-    { label: 'Name', value: p.name, required: true },
-    { label: 'Art', value: p.type || 'Restaurant', options: PLACE_TYPES },
-    { label: 'Straße, Hausnummer', value: p.street },
-    { label: 'Land', value: p.country || 'DE', options: COUNTRIES.map((c) => ({ value: c.code, label: `${c.code} – ${c.name}` })) },
-    { label: 'PLZ', value: p.zip },
-    { label: 'Ort (leer lassen = automatisch aus PLZ)', value: p.city },
+  const v = await ask(t('Location bearbeiten'), [
+    { label: t('Name'), value: p.name, required: true },
+    { label: t('Art'), value: p.type || 'Restaurant', options: PLACE_TYPES.map((x) => ({ value: x, label: t(x) })) },
+    { label: t('Straße, Hausnummer'), value: p.street },
+    { label: t('Land'), value: p.country || 'DE', options: COUNTRIES.map((c) => ({ value: c.code, label: `${c.code} – ${cName(c)}` })) },
+    { label: t('PLZ'), value: p.zip },
+    { label: t('Ort (leer lassen = automatisch aus PLZ)'), value: p.city },
   ]);
   if (!v || !v[0]) return;
   Object.assign(p, { name: v[0], type: v[1], street: v[2], country: v[3], zip: v[4], city: v[5] });
@@ -179,26 +183,26 @@ async function editLocation(id) {
   save(); renderStamm();
   if (form.locationId === p.id) fillPlace(p);
   updateLocState();
-  alertStatus(`✓ „${p.name}“ gespeichert`);
+  alertStatus(t('✓ „{name}“ gespeichert', { name: p.name }));
 }
 async function deleteLocation(id) {
   const p = store.places.find((x) => x.id === id);
-  if (!p || !(await confirmDlg('Location löschen', `„${p.name}“ aus der Liste löschen?`, 'Löschen'))) return;
+  if (!p || !(await confirmDlg(t('Location löschen'), t('„{name}“ aus der Liste löschen?', { name: p.name }), t('Löschen')))) return;
   store.places = store.places.filter((x) => x.id !== id);
   if (form.locationId === id) form.locationId = null;
   save(); renderStamm(); if (locOpen) renderLocList(); updateLocState();
-  alertStatus(`„${p.name}“ gelöscht`);
+  alertStatus(t('„{name}“ gelöscht', { name: p.name }));
 }
 function renderHosts() {
   const sel = $('fHost'), cur = sel.value || store.settings.lastHostId;
   sel.innerHTML = store.hosts.length
     ? store.hosts.map((h) => `<option value="${h.id}">${esc(h.name)}${h.role ? ' (' + esc(h.role) + ')' : ''}</option>`).join('')
-    : '<option value="">– bitte Gastgeber anlegen –</option>';
+    : `<option value="">${t('– bitte Gastgeber anlegen –')}</option>`;
   if (store.hosts.some((h) => h.id === cur)) sel.value = cur;
 }
 function renderOccasions() {
   const sel = $('fOccasion'), cur = sel.value;
-  sel.innerHTML = '<option value="">– bitte wählen –</option>' + store.occasions.map((o) => `<option>${esc(o)}</option>`).join('');
+  sel.innerHTML = `<option value="">${t('– bitte wählen –')}</option>` + store.occasions.map((o) => `<option value="${esc(o)}">${esc(t(o))}</option>`).join('');
   if (store.occasions.includes(cur)) sel.value = cur;
 }
 // Bewirtete Personen: Kunden/Geschäftspartner (kind leer) und Mitarbeiter (kind 'mitarbeiter')
@@ -210,21 +214,24 @@ function availableGuests(emp) {
   return indexed(store.guests, byGuest, (g) => isEmp(g) === emp && !taken.has(guestKey(g)) && !(emp && g.name.toLowerCase() === hostName()));
 }
 function renderGuestLists() {
-  const fill = (id, emp, word) => {
+  const fill = (id, emp) => {
     const all = store.guests.filter((g) => isEmp(g) === emp).length, avail = availableGuests(emp);
-    $(id).innerHTML = `<option value="">${all ? (avail.length ? `– ${word} auswählen –` : `– alle ${emp ? 'Mitarbeiter' : 'Kunden'} gewählt –`) : `– noch keine ${emp ? 'Mitarbeiter' : 'Kunden'} gespeichert –`}</option>` +
+    const msg = all
+      ? (avail.length ? (emp ? '– Mitarbeiter auswählen –' : '– Kunden auswählen –') : (emp ? '– alle Mitarbeiter gewählt –' : '– alle Kunden gewählt –'))
+      : (emp ? '– noch keine Mitarbeiter gespeichert –' : '– noch keine Kunden gespeichert –');
+    $(id).innerHTML = `<option value="">${t(msg)}</option>` +
       avail.map(({ g, i }) => `<option value="${i}">${esc(g.name)}${g.company && !emp ? ' – ' + esc(g.company) : ''}</option>`).join('');
     return avail.length;
   };
-  fill('fGuestSel', false, 'Kunden');
-  const n = fill('fEmpSel', true, 'Mitarbeiter');
+  fill('fGuestSel', false);
+  const n = fill('fEmpSel', true);
   $('btnAllEmp').disabled = !n;
-  $('btnAllEmp').textContent = n ? `Alle Mitarbeiter hinzufügen (${n})` : 'Alle Mitarbeiter hinzufügen';
+  $('btnAllEmp').textContent = n ? t('Alle Mitarbeiter hinzufügen ({n})', { n }) : t('Alle Mitarbeiter hinzufügen');
 }
 function renderChips() {
   $('guestChips').innerHTML = form.guests.length
-    ? [...indexed(form.guests, byGuest, (g) => !isEmp(g)), ...indexed(form.guests, byGuest, isEmp)].map(({ g, i }) => `<span class="chip${isEmp(g) ? ' emp-chip' : (g.company ? '' : ' warn-chip')}">${esc(g.name)}${isEmp(g) ? ' <small>Mitarbeiter</small>' : (g.company ? ` <small>${esc(g.company)}</small>` : ' <small>Firma fehlt</small>')}<button type="button" data-i="${i}" aria-label="entfernen">×</button></span>`).join('')
-    : '<span class="hint">Noch keine Gäste eingetragen.</span>';
+    ? [...indexed(form.guests, byGuest, (g) => !isEmp(g)), ...indexed(form.guests, byGuest, isEmp)].map(({ g, i }) => `<span class="chip${isEmp(g) ? ' emp-chip' : (g.company ? '' : ' warn-chip')}">${esc(g.name)}${isEmp(g) ? ` <small>${t('CSV:Mitarbeiter')}</small>` : (g.company ? ` <small>${esc(g.company)}</small>` : ` <small>${t('Firma fehlt')}</small>`)}<button type="button" data-i="${i}" aria-label="${t('entfernen')}">×</button></span>`).join('')
+    : `<span class="hint">${t('Noch keine Gäste eingetragen.')}</span>`;
 }
 // Stammdaten in den Einstellungen: jede Liste einzeln aufklappbar (Zustand bleibt beim Neuzeichnen erhalten)
 const stammOpen = new Set();
@@ -232,22 +239,22 @@ function renderStamm() {
   renderPlaceNames();
   const block = (title, kind, items, label) => `
     <details class="card fold" data-fold="${kind}" ${stammOpen.has(kind) ? 'open' : ''}>
-      <summary><span><b>${title}</b><small>${items.length} ${items.length === 1 ? 'Eintrag' : 'Einträge'}</small></span></summary>
-      <div class="fold-body">${items.length ? `<ul>${items.map(({ g: x, i }) => `<li><span>${label(x)}</span><button type="button" class="x" data-kind="${kind}" data-i="${i}" aria-label="löschen">×</button></li>`).join('')}</ul>` : '<p class="hint">Noch keine Einträge.</p>'}</div>
+      <summary><span><b>${title}</b><small>${items.length} ${items.length === 1 ? t('Eintrag') : t('Einträge')}</small></span></summary>
+      <div class="fold-body">${items.length ? `<ul>${items.map(({ g: x, i }) => `<li><span>${label(x)}</span><button type="button" class="x" data-kind="${kind}" data-i="${i}" aria-label="${t('löschen')}">×</button></li>`).join('')}</ul>` : `<p class="hint">${t('Noch keine Einträge.')}</p>`}</div>
     </details>`;
   const blockIdx = (title, kind, fold, items, label, extra = '') => `
     <details class="card fold" data-fold="${fold}" ${stammOpen.has(fold) ? 'open' : ''}>
-      <summary><span><b>${title}</b><small>${items.length} ${items.length === 1 ? 'Eintrag' : 'Einträge'}</small></span></summary>
-      <div class="fold-body">${items.length ? `<ul>${items.map(({ g, i }) => `<li><span>${label(g)}</span><span class="li-actions"><button type="button" class="ghost small move" data-move="${i}" title="${isEmp(g) ? 'zu Kunden verschieben' : 'zu Mitarbeitern verschieben'}">⇄ ${isEmp(g) ? 'Kunde' : 'Mitarbeiter'}</button><button type="button" class="x" data-kind="${kind}" data-i="${i}" aria-label="löschen">×</button></span></li>`).join('')}</ul>` : '<p class="hint">Noch keine Einträge.</p>'}${extra ? `<div class="row-actions start mt-s">${extra}</div>` : ''}</div>
+      <summary><span><b>${title}</b><small>${items.length} ${items.length === 1 ? t('Eintrag') : t('Einträge')}</small></span></summary>
+      <div class="fold-body">${items.length ? `<ul>${items.map(({ g, i }) => `<li><span>${label(g)}</span><span class="li-actions"><button type="button" class="ghost small move" data-move="${i}" title="${isEmp(g) ? t('zu Kunden verschieben') : t('zu Mitarbeitern verschieben')}">⇄ ${isEmp(g) ? t('Kunde') : t('CSV:Mitarbeiter')}</button><button type="button" class="x" data-kind="${kind}" data-i="${i}" aria-label="${t('löschen')}">×</button></span></li>`).join('')}</ul>` : `<p class="hint">${t('Noch keine Einträge.')}</p>`}${extra ? `<div class="row-actions start mt-s">${extra}</div>` : ''}</div>
     </details>`;
   $('stammLists').innerHTML =
-    block('Locations', 'places', indexed(store.places, byName), (p) => `<button type="button" class="linkish" data-edit="${p.id}" title="bearbeiten">${esc(p.name)} ✎</button> <small>${esc(p.zip)} ${esc(p.city)}</small>`) +
-    block('Gastgeber', 'hosts', store.hosts.map((g, i) => ({ g, i })), (h) => `${esc(h.name)} <small>${esc(h.role || '')}</small>${h.signature ? ` <small class="sig-mark" title="Unterschrift gespeichert">✍ Unterschrift</small> <button type="button" class="ghost small sig-del" data-sig-del="${h.id}">Unterschrift entfernen</button>` : ''}`) +
-    blockIdx('Kunden / Geschäftspartner', 'guests', 'kunden', indexed(store.guests, byGuest, (g) => !isEmp(g)), (g) => `${esc(g.name)} <small>${esc(g.company || '')}</small>`) +
-    blockIdx('Mitarbeiter', 'guests', 'mitarbeiter', indexed(store.guests, byGuest, isEmp), (g) => `${esc(g.name)} <small>${esc(g.company || '')}</small>`, '<button type="button" class="ghost small" data-add-emp>+ Mitarbeiter hinzufügen</button>') +
-    block('Anlässe', 'occasions', store.occasions.map((g, i) => ({ g, i })), (o) => esc(o));
+    block(t('Locations'), 'places', indexed(store.places, byName), (p) => `<button type="button" class="linkish" data-edit="${p.id}" title="${t('bearbeiten')}">${esc(p.name)} ✎</button> <small>${esc(p.zip)} ${esc(p.city)}</small>`) +
+    block(t('Gastgeber'), 'hosts', store.hosts.map((g, i) => ({ g, i })), (h) => `${esc(h.name)} <small>${esc(h.role || '')}</small>${h.signature ? ` <small class="sig-mark" title="${t('Unterschrift gespeichert')}">✍ ${t('Unterschrift')}</small> <button type="button" class="ghost small sig-del" data-sig-del="${h.id}">${t('Unterschrift entfernen')}</button>` : ''}`) +
+    blockIdx(t('Kunden / Geschäftspartner'), 'guests', 'kunden', indexed(store.guests, byGuest, (g) => !isEmp(g)), (g) => `${esc(g.name)} <small>${esc(g.company || '')}</small>`) +
+    blockIdx(t('Mitarbeiter'), 'guests', 'mitarbeiter', indexed(store.guests, byGuest, isEmp), (g) => `${esc(g.name)} <small>${esc(g.company || '')}</small>`, `<button type="button" class="ghost small" data-add-emp>${t('+ Mitarbeiter hinzufügen')}</button>`) +
+    block(t('Anlässe'), 'occasions', store.occasions.map((g, i) => ({ g, i })), (o) => esc(t(o)));
   const f = store.settings;
-  if ($('firmaSum')) $('firmaSum').textContent = [f.company, f.city].filter(Boolean).join(', ') || 'Logo, Name und Adresse';
+  if ($('firmaSum')) $('firmaSum').textContent = [f.company, f.city].filter(Boolean).join(', ') || t('Logo, Name und Adresse');
 }
 function renderAll() { updateLocState(); for (const k of EXTRA) updateLocStateK(k); renderHosts(); renderOccasions(); renderGuestLists(); renderChips(); renderStamm(); updateSigTools(); }
 
@@ -352,14 +359,14 @@ function savedPlaceK(k) {
 }
 function updateLocStateK(k) {
   const p = savedPlaceK(k), name = $(`f${k}Location`).value.trim();
-  $(`btnSavePlace${k}`).textContent = p ? 'Änderungen speichern' : 'Location speichern';
+  $(`btnSavePlace${k}`).textContent = p ? t('Änderungen speichern') : t('Location speichern');
   if (k === 2) $('btnLoc2Down').disabled = !hasPlaceK(3);
   $(`btnLoc${k}Up`).disabled = !hasPlaceK(k);
-  $(`loc${k}State`).textContent = p ? '✓ Gespeicherte Location' : (name ? 'Neue Location – mit „Location speichern“ in die Liste aufnehmen.' : '');
+  $(`loc${k}State`).textContent = p ? t('✓ Gespeicherte Location') : (name ? t('Neue Location – mit „Location speichern“ in die Liste aufnehmen.') : '');
 }
 async function savePlaceK(k) {
   const q = placeKFromFields(k), country = $('fCountry').value;
-  if (!q.name) { alertStatus(`Bitte zuerst einen Namen bei der ${k}. Location eintragen.`); $(`f${k}Location`).focus(); return; }
+  if (!q.name) { alertStatus(t('Bitte zuerst einen Namen bei der {k}. Location eintragen.', { k })); $(`f${k}Location`).focus(); return; }
   if (!q.city && q.zip && isComplete(country, q.zip)) { q.city = (await lookup(country, q.zip))[0] || ''; $(`f${k}City`).value = q.city; }
   let existing = savedPlaceK(k);
   const isNew = !existing;
@@ -369,7 +376,7 @@ async function savePlaceK(k) {
   remember(existing.country || country, q.zip, q.city);
   save(); renderStamm();
   updateLocStateK(k);
-  alertStatus(isNew ? `✓ „${q.name}“ in die Location-Liste aufgenommen` : `✓ „${q.name}“ aktualisiert`);
+  alertStatus(t(isNew ? '✓ „{name}“ in die Location-Liste aufgenommen' : '✓ „{name}“ aktualisiert', { name: q.name }));
 }
 const placeLine = (p) => [p.street, [p.zip, p.city].filter(Boolean).join(' ')].filter(Boolean).join(', ');
 function fillPlace(p) {
@@ -391,18 +398,18 @@ async function onZipInput() {
   clearTimeout(zipTimer);
   if (!isComplete(country, zip)) { $('plzStatus').textContent = ''; return; }
   zipTimer = setTimeout(async () => {
-    $('plzStatus').textContent = 'Suche Ort …';
+    $('plzStatus').textContent = t('Suche Ort …');
     const cities = await lookup(country, zip);
     if (normalizeZip(country, $('fZip').value) !== normalizeZip(country, zip)) return; // veraltet
     $('cityList').innerHTML = cities.map((c) => `<option value="${esc(c)}">`).join('');
-    if (!cities.length) { $('plzStatus').textContent = window.Plz.offline() ? 'PLZ-Suche hier nicht erreichbar – Ort bitte von Hand eintragen.' : 'PLZ nicht gefunden – Ort bitte von Hand eintragen.'; return; }
+    if (!cities.length) { $('plzStatus').textContent = window.Plz.offline() ? t('PLZ-Suche hier nicht erreichbar – Ort bitte von Hand eintragen.') : t('PLZ nicht gefunden – Ort bitte von Hand eintragen.'); return; }
     if (form.autoCity || !$('fCity').value.trim()) { $('fCity').value = cities[0]; form.autoCity = true; changed(); }
-    $('plzStatus').textContent = cities.length > 1 ? `${cities.length} Orte zu dieser PLZ – Auswahl im Feld „Ort“.` : `✓ ${cities[0]}`;
+    $('plzStatus').textContent = cities.length > 1 ? t('{n} Orte zu dieser PLZ – Auswahl im Feld „Ort“.', { n: cities.length }) : `✓ ${cities[0]}`;
   }, 250);
 }
 async function savePlace() {
   const p = placeFromFields();
-  if (!p.name) { alertStatus('Bitte zuerst einen Namen bei „Location“ eintragen.'); $('fLocation').focus(); return; }
+  if (!p.name) { alertStatus(t('Bitte zuerst einen Namen bei „Location“ eintragen.')); $('fLocation').focus(); return; }
   if (!p.city && p.zip && isComplete(p.country, p.zip)) { p.city = (await lookup(p.country, p.zip))[0] || ''; $('fCity').value = p.city; }
   let existing = selectedLocation() ||
     store.places.find((x) => x.name.toLowerCase() === p.name.toLowerCase() && (x.city || '') === p.city);
@@ -412,7 +419,7 @@ async function savePlace() {
   save(); renderStamm();
   form.locationId = existing.id;
   updateLocState();
-  alertStatus(isNew ? `✓ „${p.name}“ in die Location-Liste aufgenommen` : `✓ „${p.name}“ aktualisiert`);
+  alertStatus(t(isNew ? '✓ „{name}“ in die Location-Liste aufgenommen' : '✓ „{name}“ aktualisiert', { name: p.name }));
 }
 function matchSavedPlace(name, zip) {
   if (!name && !zip) return null;
@@ -434,11 +441,11 @@ function pushGuest(g) {
 async function addGuest(emp = false) {
   const own = store.settings.company || '';
   const v = emp
-    ? await ask('Mitarbeiter hinzufügen', [{ label: 'Name *', required: true }, { label: 'Firma', value: own }], 'Hinzufügen')
-    : await ask('Kunde / Geschäftspartner hinzufügen', [{ label: 'Name *', required: true }, { label: 'Firma *', required: true }], 'Hinzufügen');
+    ? await ask(t('Mitarbeiter hinzufügen'), [{ label: t('Name *'), required: true }, { label: t('Firma'), value: own }], t('Hinzufügen'))
+    : await ask(t('Kunde / Geschäftspartner hinzufügen'), [{ label: t('Name *'), required: true }, { label: t('Firma *'), required: true }], t('Hinzufügen'));
   if (!v) return null;
   const [name, company] = v;
-  if (!name || (!emp && !company)) { alertStatus(emp ? 'Bitte einen Namen eintragen.' : 'Name und Firma sind Pflichtfelder.'); return null; }
+  if (!name || (!emp && !company)) { alertStatus(emp ? t('Bitte einen Namen eintragen.') : t('Name und Firma sind Pflichtfelder.')); return null; }
   const g0 = emp ? { name, company: company || own, kind: 'mitarbeiter' } : { name, company };
   let known = store.guests.find((g) => guestKey(g) === guestKey(g0));
   if (!known) { known = g0; store.guests.push(known); save(); renderStamm(); }
@@ -449,11 +456,11 @@ async function moveGuest(i) {
   const g = store.guests[i]; if (!g) return;
   const own = store.settings.company || '';
   if (isEmp(g)) {
-    const v = await ask(`${g.name} zu Kunden verschieben`, [{ label: 'Firma des Kunden *', required: true, value: g.company && g.company !== own ? g.company : '' }], 'Verschieben');
+    const v = await ask(t('{name} zu Kunden verschieben', { name: g.name }), [{ label: t('Firma des Kunden *'), required: true, value: g.company && g.company !== own ? g.company : '' }], t('Verschieben'));
     if (!v || !v[0]) return;
     delete g.kind; g.company = v[0];
   } else {
-    if (!(await confirmDlg('Zu Mitarbeitern verschieben', `${g.name} zu den Mitarbeitern verschieben? Als Firma wird ${own ? '„' + own + '“' : 'die eigene Firma'} eingetragen.`, 'Verschieben'))) return;
+    if (!(await confirmDlg(t('Zu Mitarbeitern verschieben'), t('{name} zu den Mitarbeitern verschieben? Als Firma wird {company} eingetragen.', { name: g.name, company: own ? t('„{name}“', { name: own }) : t('die eigene Firma') }), t('Verschieben')))) return;
     g.kind = 'mitarbeiter'; g.company = own;
   }
   // Doppelte Einträge zusammenführen
@@ -461,13 +468,13 @@ async function moveGuest(i) {
   if (dup >= 0) store.guests.splice(i, 1);
   stammOpen.add(isEmp(g) ? 'mitarbeiter' : 'kunden');
   save(); renderStamm(); renderGuestLists();
-  alertStatus(`✓ ${g.name} ist jetzt ${isEmp(g) ? 'Mitarbeiter' : 'Kunde'}`);
+  alertStatus(t(isEmp(g) ? '✓ {name} ist jetzt Mitarbeiter' : '✓ {name} ist jetzt Kunde', { name: g.name }));
 }
 function addAllEmployees() {
   const list = availableGuests(true);
   for (const { g } of list) form.guests.push({ name: g.name, company: g.company || store.settings.company || '', kind: 'mitarbeiter' });
   renderChips(); renderGuestLists(); suggestOccasion(); changed();
-  alertStatus(`✓ ${list.length} Mitarbeiter hinzugefügt`);
+  alertStatus(t('✓ {n} Mitarbeiter hinzugefügt', { n: list.length }));
 }
 
 // ---------- Beträge ----------
@@ -502,8 +509,9 @@ const LST_LIMIT = 110;
 function internalHints(c) {
   if (!c.internal) return [];
   const per = c.persons ? r2(c.gross / c.persons) : 0;
-  const out = ['Interne Bewirtung (nur Mitarbeiter): Die Aufwendungen sind zu 100 % als Betriebsausgabe abzugsfähig. Die 70-%-Grenze des § 4 Abs. 5 Satz 1 Nr. 2 EStG gilt nur für die Bewirtung von Geschäftsfreunden (R 4.10 Abs. 7 EStR).'];
-  if (per) out.push(`Lohnsteuer: Kosten je Teilnehmer ${eur.format(per)}${per > LST_LIMIT ? `, also über ${LST_LIMIT} €` : ''}. Bei Betriebsveranstaltungen bleiben bis ${LST_LIMIT} € je Teilnehmer steuerfrei (§ 19 Abs. 1 Satz 1 Nr. 1a EStG); Arbeitsessen aus besonderem Anlass sind bis 60 € steuerfreie Aufmerksamkeiten (R 19.6 Abs. 2 LStR). Darüber hinaus kann Arbeitslohn vorliegen, bei Betriebsveranstaltungen über ${LST_LIMIT} € entfällt zudem der Vorsteuerabzug (Abschn. 1.8 Abs. 4 UStAE). Bitte mit der Steuerberatung klären.`);
+  const out = [t('Interne Bewirtung (nur Mitarbeiter): Die Aufwendungen sind zu 100 % als Betriebsausgabe abzugsfähig. Die 70-%-Grenze des § 4 Abs. 5 Satz 1 Nr. 2 EStG gilt nur für die Bewirtung von Geschäftsfreunden (R 4.10 Abs. 7 EStR).')];
+  if (per) out.push(t('Lohnsteuer: Kosten je Teilnehmer {per}{over}. Bei Betriebsveranstaltungen bleiben bis {limit} € je Teilnehmer steuerfrei (§ 19 Abs. 1 Satz 1 Nr. 1a EStG); Arbeitsessen aus besonderem Anlass sind bis 60 € steuerfreie Aufmerksamkeiten (R 19.6 Abs. 2 LStR). Darüber hinaus kann Arbeitslohn vorliegen, bei Betriebsveranstaltungen über {limit} € entfällt zudem der Vorsteuerabzug (Abschn. 1.8 Abs. 4 UStAE). Bitte mit der Steuerberatung klären.',
+    { per: eur.format(per), over: per > LST_LIMIT ? t(', also über {limit} €', { limit: LST_LIMIT }) : '', limit: LST_LIMIT }));
   return out;
 }
 function vmaNow() {
@@ -513,33 +521,34 @@ function vmaNow() {
 // Mahlzeiten aller Locations, z. B. „Abendessen + Nur Getränke“ (doppelte zusammengefasst)
 function mealsText() {
   const ms = [$('fMeal').value, ...extraPlaces().map((q) => $(`f${q.no}Meal`).value)].filter(Boolean);
-  return [...new Set(ms)].join(' + ');
+  return [...new Set(ms)].map((m) => t(m)).join(' + ');
 }
 function vmaPlace(r) {
-  const cn = (COUNTRIES.find((x) => x.code === r.country) || {}).name || r.country;
-  return r.country === 'DE' ? 'Inland' : cn + (r.place ? ` – ${r.place}` : '');
+  const cn = cName(COUNTRIES.find((x) => x.code === r.country)) || r.country;
+  return r.country === 'DE' ? t('Inland') : cn + (r.place ? ` – ${t(r.place)}` : '');
 }
 // eine Zeile je Location, z. B. „2. Location: Abendessen 40 % von 28,00 € = 11,20 €“
 function vmaItemText(x) {
-  const head = `${x.no}. Location: ${x.drinks ? 'Nur Getränke' : x.meal}`;
-  if (x.drinks) return `${head}, keine Mahlzeit, 0 %`;
-  if (x.dup) return `${head}, ${x.mealKind} schon gekürzt, 0 %`;
-  return `${head} ${x.share * 100} % von ${eur.format(x.rate.full)} (${vmaPlace(x.rate)}) = ${eur.format(x.cut)}`;
+  const head = t('{no}. Location: {meal}', { no: x.no, meal: x.drinks ? t('Nur Getränke') : tMeal(x.meal) });
+  if (x.drinks) return t('{head}, keine Mahlzeit, 0 %', { head });
+  if (x.dup) return t('{head}, {kind} schon gekürzt, 0 %', { head, kind: tMeal(x.mealKind) });
+  return t('{head} {pct} % von {full} ({place}) = {cut}', { head, pct: x.share * 100, full: eur.format(x.rate.full), place: vmaPlace(x.rate), cut: eur.format(x.cut) });
 }
 function vmaHtml() {
   const v = vmaNow();
   if (!v) return '';
-  if (v.noClaim) return `<div class="vma"><span>Kürzung Verpflegungsmehraufwand<small>Kein Anspruch auf Verpflegungsmehraufwand an diesem Tag, daher keine Kürzung</small></span><b>${eur.format(0)}</b></div>`;
-  if (v.pending) return `<div class="vma vma-open"><span>Kürzung Verpflegungsmehraufwand<small>${esc(v.reason)}</small></span><b>offen</b></div>
-    <div class="row-actions start"><button type="button" class="ghost small" data-act="checkfood">Zu den Belegen</button></div>`;
-  if (!v.ok) return `<p class="hint vma-hint">Kürzung Verpflegungsmehraufwand: ${esc(v.reason)}</p>`;
+  const K = t('Kürzung Verpflegungsmehraufwand');
+  if (v.noClaim) return `<div class="vma"><span>${K}<small>${t('Kein Anspruch auf Verpflegungsmehraufwand an diesem Tag, daher keine Kürzung')}</small></span><b>${eur.format(0)}</b></div>`;
+  if (v.pending) return `<div class="vma vma-open"><span>${K}<small>${esc(v.reason)}</small></span><b>${t('offen')}</b></div>
+    <div class="row-actions start"><button type="button" class="ghost small" data-act="checkfood">${t('Zu den Belegen')}</button></div>`;
+  if (!v.ok) return `<p class="hint vma-hint">${K}: ${esc(v.reason)}</p>`;
   const n = v.check.total;
-  if (v.drinksOnly) return `<div class="vma"><span>Kürzung Verpflegungsmehraufwand<small>${n ? `${n > 1 ? 'Alle Belege geprüft' : 'Beleg geprüft'}: nur Getränke, keine Mahlzeit` : 'Nur Getränke: keine Mahlzeit'}, daher keine Kürzung</small></span><b>${eur.format(0)}</b></div>`;
+  if (v.drinksOnly) return `<div class="vma"><span>${K}<small>${n ? t(n > 1 ? 'Alle Belege geprüft: nur Getränke, keine Mahlzeit, daher keine Kürzung' : 'Beleg geprüft: nur Getränke, keine Mahlzeit, daher keine Kürzung') : t('Nur Getränke: keine Mahlzeit, daher keine Kürzung')}</small></span><b>${eur.format(0)}</b></div>`;
   const drinksHint = !n && Vma.drinksOnlyByTax({ country: $('fCountry').value, date: $('fDate').value, gross: { 19: amt('a19'), 7: amt('a7') } })
-    ? '<p class="hint vma-hint">Auf dem Beleg steht nur 19 % (Getränke), kein 7-%-Anteil für Speisen. Wurden nur Getränke bestellt, bitte unter „Mahlzeit“ „Nur Getränke“ wählen: dann entfällt die Kürzung.</p>' : '';
-  const foodNote = n ? `Speisen auf ${n > 1 ? v.check.food.map((x) => 'Beleg ' + x).join(', ') : 'dem Beleg'}` : '';
-  if (v.multi) return drinksHint + `<div class="vma"><span>Kürzung Verpflegungsmehraufwand<small>${v.items.map((x) => esc(vmaItemText(x))).join('<br>')}${foodNote ? '<br>' + esc(foodNote) : ''}${v.cut >= v.rate.full ? '<br>höchstens die volle Tagespauschale' : ''}</small></span><b>−&nbsp;${eur.format(v.cut)}</b></div>`;
-  return drinksHint + `<div class="vma"><span>Kürzung Verpflegungsmehraufwand<small>${esc(v.mealKind)} ${v.share * 100} % von ${eur.format(v.rate.full)} (${esc(vmaPlace(v.rate))})${n ? `. Speisen auf ${n > 1 ? Vma.foodCheck(form.belege.map((b) => b.food)).food.map((x) => 'Beleg ' + x).join(', ') : 'dem Beleg'}` : ''}</small></span><b>−&nbsp;${eur.format(v.cut)}</b></div>`;
+    ? `<p class="hint vma-hint">${t('Auf dem Beleg steht nur 19 % (Getränke), kein 7-%-Anteil für Speisen. Wurden nur Getränke bestellt, bitte unter „Mahlzeit“ „Nur Getränke“ wählen: dann entfällt die Kürzung.')}</p>` : '';
+  const foodNote = n ? (n > 1 ? t('Speisen auf {list}', { list: v.check.food.map((x) => t('Beleg {n}', { n: x })).join(', ') }) : t('Speisen auf dem Beleg')) : '';
+  if (v.multi) return drinksHint + `<div class="vma"><span>${K}<small>${v.items.map((x) => esc(vmaItemText(x))).join('<br>')}${foodNote ? '<br>' + esc(foodNote) : ''}${v.cut >= v.rate.full ? '<br>' + t('höchstens die volle Tagespauschale') : ''}</small></span><b>−&nbsp;${eur.format(v.cut)}</b></div>`;
+  return drinksHint + `<div class="vma"><span>${K}<small>${esc(t('{kind} {pct} % von {full} ({place})', { kind: tMeal(v.mealKind), pct: v.share * 100, full: eur.format(v.rate.full), place: vmaPlace(v.rate) }))}${foodNote ? '. ' + esc(foodNote) : ''}</small></span><b>−&nbsp;${eur.format(v.cut)}</b></div>`;
 }
 function updateAmounts() {
   const c = calc();
@@ -553,14 +562,14 @@ function updateAmounts() {
   $('tNet').textContent = eur.format(c.net);
   $('tVat').textContent = eur.format(c.vat);
   $('split').innerHTML = `
-    ${c.foreign ? '<p class="hint">Ausländische Rechnung: Die ausländische Umsatzsteuer ist hier nicht als Vorsteuer abziehbar und wird den Kosten zugerechnet.</p>' : ''}
-    <div><span>Vorsteuer</span><b>${eur.format(c.inputTax)}</b></div>
+    ${c.foreign ? `<p class="hint">${t('Ausländische Rechnung: Die ausländische Umsatzsteuer ist hier nicht als Vorsteuer abziehbar und wird den Kosten zugerechnet.')}</p>` : ''}
+    <div><span>${t('Vorsteuer')}</span><b>${eur.format(c.inputTax)}</b></div>
     ${c.internal
-      ? `<p class="hint internal-hint"><b>Interne Bewirtung – 100 % abzugsfähig.</b> Es sind nur Mitarbeiter eingetragen (Teamessen), daher keine 70/30-Aufteilung.</p>
-    <div><span>Betriebsausgabe voll abzugsfähig (100 %)</span><b>${eur.format(c.deductible)}</b></div>`
-      : `<div><span>Betriebsausgabe abzugsfähig (70 %)</span><b>${eur.format(c.deductible)}</b></div>
-    <div><span>nicht abzugsfähig (30 %)</span><b>${eur.format(c.nonDeductible)}</b></div>`}
-    ${c.feeFull && c.fee ? `<div><span>Bankgebühr, voll abzugsfähig</span><b>${eur.format(c.fee)}</b></div>` : ''}
+      ? `<p class="hint internal-hint"><b>${t('Interne Bewirtung – 100 % abzugsfähig.')}</b> ${t('Es sind nur Mitarbeiter eingetragen (Teamessen), daher keine 70/30-Aufteilung.')}</p>
+    <div><span>${t('Betriebsausgabe voll abzugsfähig (100 %)')}</span><b>${eur.format(c.deductible)}</b></div>`
+      : `<div><span>${t('Betriebsausgabe abzugsfähig (70 %)')}</span><b>${eur.format(c.deductible)}</b></div>
+    <div><span>${t('nicht abzugsfähig (30 %)')}</span><b>${eur.format(c.nonDeductible)}</b></div>`}
+    ${c.feeFull && c.fee ? `<div><span>${t('Bankgebühr, voll abzugsfähig')}</span><b>${eur.format(c.fee)}</b></div>` : ''}
     ${vmaHtml()}`;
   // Abgleich mit der Gesamtsumme der Belege
   const w = $('sumWarn'), chk = $('belegCheck');
@@ -568,19 +577,20 @@ function updateAmounts() {
   const n = form.belege.length;
   w.hidden = true; chk.hidden = true;
   if (hasTotals()) {
-    const t = belegSum();
-    const ok = [food, r2(food + c.tip), r2(food + c.tip + c.fee)].some((v) => Math.abs(v - t) <= 0.05);
+    const tot = belegSum();
+    const ok = [food, r2(food + c.tip), r2(food + c.tip + c.fee)].some((v) => Math.abs(v - tot) <= 0.05);
     chk.hidden = false;
-    chk.innerHTML = `<span>Gesamtsumme laut ${n === 1 ? 'Beleg' : plural(n, 'Beleg', 'Belegen')}</span><b>${eur.format(t)}${ok ? ' ✓' : ''}</b>`;
+    chk.innerHTML = `<span>${n === 1 ? t('Gesamtsumme laut Beleg') : t('Gesamtsumme laut {n} Belegen', { n })}</span><b>${eur.format(tot)}${ok ? ' ✓' : ''}</b>`;
     // Speisen allein ergeben schon die Belegsumme: das Trinkgeld kommt obendrauf. Falls es schon enthalten ist, herausrechnen lassen.
-    if (c.tip && Math.abs(food - t) <= 0.05 && food > c.tip * 2)
-      chk.innerHTML += `<small class="tip-note">Trinkgeld ${eur.format(c.tip)} wird zur Belegsumme addiert (zusammen ${eur.format(r2(food + c.tip))}). Ist es schon in der Summe enthalten?
-        <button type="button" class="small" data-act="tipout">Trinkgeld herausrechnen</button></small>`;
+    if (c.tip && Math.abs(food - tot) <= 0.05 && food > c.tip * 2)
+      chk.innerHTML += `<small class="tip-note">${t('Trinkgeld {tip} wird zur Belegsumme addiert (zusammen {sum}). Ist es schon in der Summe enthalten?', { tip: eur.format(c.tip), sum: eur.format(r2(food + c.tip)) })}
+        <button type="button" class="small" data-act="tipout">${t('Trinkgeld herausrechnen')}</button></small>`;
     if (!ok) {
       w.hidden = false;
       w.innerHTML = food
-        ? `Hinweis: Die ${n === 1 ? 'Summe auf dem Beleg' : 'Belege ergeben zusammen'} ${eur.format(t)}, die Aufteilung ergibt ${eur.format(food)}${c.tip ? ` (mit Trinkgeld ${eur.format(r2(food + c.tip))})` : ''}. Bitte prüfen.`
-        : `Bitte die Gesamtsumme von ${eur.format(t)} nach Steuersätzen aufteilen.<span class="take"><button type="button" class="small" data-take="7">Ganz als 7 % übernehmen</button><button type="button" class="small" data-take="19">Ganz als 19 % übernehmen</button></span>`;
+        ? t(n === 1 ? 'Hinweis: Die Summe auf dem Beleg {total}, die Aufteilung ergibt {split}{tip}. Bitte prüfen.' : 'Hinweis: Die Belege ergeben zusammen {total}, die Aufteilung ergibt {split}{tip}. Bitte prüfen.',
+          { total: eur.format(tot), split: eur.format(food), tip: c.tip ? t(' (mit Trinkgeld {sum})', { sum: eur.format(r2(food + c.tip)) }) : '' })
+        : `${t('Bitte die Gesamtsumme von {total} nach Steuersätzen aufteilen.', { total: eur.format(tot) })}<span class="take"><button type="button" class="small" data-take="7">${t('Ganz als 7 % übernehmen')}</button><button type="button" class="small" data-take="19">${t('Ganz als 19 % übernehmen')}</button></span>`;
     }
   }
   return c;
@@ -592,7 +602,7 @@ const loaded = {};
 function loadScript(src) {
   return loaded[src] || (loaded[src] = new Promise((res, rej) => {
     const s = document.createElement('script'); s.src = src;
-    s.onload = res; s.onerror = () => { delete loaded[src]; rej(new Error('Datei fehlt: ' + src)); };
+    s.onload = res; s.onerror = () => { delete loaded[src]; rej(new Error(t('Datei fehlt: ') + src)); };
     document.head.appendChild(s);
   }));
 }
@@ -623,7 +633,6 @@ const findBeleg = (id) => form.belege.find((b) => b.id === id);
 const hasTotals = () => form.belege.some((b) => b.total != null);
 const belegSum = () => r2(form.belege.reduce((s, b) => s + (b.total || 0), 0));
 const hasPdfText = (b) => b.pdfText.replace(/\s/g, '').length >= 40;
-const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 // Ältere Abrechnungen hatten nur eine Seitenliste: als einen Beleg übernehmen
 function belegeFromReport(r) {
   if (Array.isArray(r.belege)) return r.belege.map((b) => ({ ...newBeleg(), ...b, pages: b.pages || [] }));
@@ -646,7 +655,7 @@ async function readFile(f) {
       const ctx = cv.getContext('2d');
       ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, cv.width, cv.height);
       await page.render({ canvasContext: ctx, viewport: vp }).promise;
-      out.pages.push({ name: `${f.name} – Seite ${p}`, src: cv.toDataURL('image/jpeg', 0.9), pdf: true });
+      out.pages.push({ name: t('{name} – Seite {p}', { name: f.name, p }), src: cv.toDataURL('image/jpeg', 0.9), pdf: true });
     }
   } else if (f.type.startsWith('image/') || /\.(jpe?g|png|webp|heic)$/i.test(f.name)) {
     out.pages.push({ name: f.name, src: await normalizeImage(f) });
@@ -655,7 +664,7 @@ async function readFile(f) {
 }
 // Jede Datei wird ein eigener Beleg. Mit target werden die Seiten an diesen Beleg angehängt.
 async function addFiles(files, { target = null, crop = false } = {}) {
-  $('ocrStatus').textContent = 'Lade Beleg …';
+  $('ocrStatus').textContent = t('Lade Beleg …');
   const touched = [], added = [];
   try {
     for (const f of files) {
@@ -671,10 +680,10 @@ async function addFiles(files, { target = null, crop = false } = {}) {
       }
       if (!touched.includes(b)) touched.push(b);
     }
-    $('ocrStatus').textContent = touched.length ? '' : 'Dateiformat nicht erkannt.';
+    $('ocrStatus').textContent = touched.length ? '' : t('Dateiformat nicht erkannt.');
   } catch (e) {
     console.error(e);
-    $('ocrStatus').textContent = 'Beleg konnte nicht gelesen werden: ' + (e.message || e);
+    $('ocrStatus').textContent = t('Beleg konnte nicht gelesen werden: ') + (e.message || e);
   }
   renderBelege(); changed();
   if (!touched.length) return;
@@ -682,7 +691,7 @@ async function addFiles(files, { target = null, crop = false } = {}) {
   // Fotos aus Dateien: automatisch zuschneiden, wenn der Bon klar erkennbar ist (änderbar über „Zuschnitt“).
   if (crop) for (const [b, pg] of added) await cropPage(b.id, b.pages.indexOf(pg), false);
   else if (window.Crop && added.length) {
-    $('ocrStatus').textContent = 'Schneide Beleg zu …';
+    $('ocrStatus').textContent = t('Schneide Beleg zu …');
     for (const [, pg] of added) {
       try { const c = await window.Crop.auto(pg.orig || pg.src); if (c) { if (!pg.orig) pg.orig = pg.src; pg.src = await window.Crop.render(pg.orig, c); pg.crop = c; pg.bw = true; } } catch (e) { console.warn(e); }
     }
@@ -728,33 +737,33 @@ function renderBelege() {
   const n = form.belege.length;
   $('belege').innerHTML = form.belege.map((b, bi) => `
     <div class="beleg" data-b="${b.id}">
-      <div class="beleg-head"><b>Beleg ${bi + 1}</b><small>${plural(b.pages.length, 'Seite', 'Seiten')}</small>
-        <span class="order-btns">${n > 1 ? `<button type="button" class="ghost small" data-act="up" ${bi ? '' : 'disabled'} aria-label="Beleg ${bi + 1} nach oben" title="nach oben">▲</button><button type="button" class="ghost small" data-act="down" ${bi < n - 1 ? '' : 'disabled'} aria-label="Beleg ${bi + 1} nach unten" title="nach unten">▼</button>` : ''}
-        <button type="button" class="ghost small danger" data-act="del">Entfernen</button></span></div>
+      <div class="beleg-head"><b>${t('Beleg {n}', { n: bi + 1 })}</b><small>${b.pages.length} ${b.pages.length === 1 ? t('PL:Seite') : t('Seiten')}</small>
+        <span class="order-btns">${n > 1 ? `<button type="button" class="ghost small" data-act="up" ${bi ? '' : 'disabled'} aria-label="${t('Beleg {n} nach oben', { n: bi + 1 })}" title="${t('nach oben')}">▲</button><button type="button" class="ghost small" data-act="down" ${bi < n - 1 ? '' : 'disabled'} aria-label="${t('Beleg {n} nach unten', { n: bi + 1 })}" title="${t('nach unten')}">▼</button>` : ''}
+        <button type="button" class="ghost small danger" data-act="del">${t('Entfernen')}</button></span></div>
       <div class="thumbs">${b.pages.map((p, pi) => `<figure><img src="${p.src}" alt="${esc(p.name)}">
-          <button type="button" class="x" data-act="delpage" data-p="${pi}" aria-label="Seite entfernen">×</button>
-          <button type="button" class="crop" data-act="crop" data-p="${pi}">✂︎ ${p.crop ? 'Zuschnitt' : 'Zuschneiden'}</button></figure>`).join('')}
-        <button type="button" class="add-page" data-act="addpage" aria-label="Seite zu Beleg ${bi + 1} hinzufügen"><span aria-hidden="true">＋</span>Seite</button></div>
+          <button type="button" class="x" data-act="delpage" data-p="${pi}" aria-label="${t('Seite entfernen')}">×</button>
+          <button type="button" class="crop" data-act="crop" data-p="${pi}">✂︎ ${p.crop ? t('Zuschnitt') : t('Zuschneiden')}</button></figure>`).join('')}
+        <button type="button" class="add-page" data-act="addpage" aria-label="${t('Seite zu Beleg {n} hinzufügen', { n: bi + 1 })}"><span aria-hidden="true">＋</span>${t('Seite')}</button></div>
       ${foodHint(b)}
       <div class="beleg-foot">
-        <label>Betrag laut Beleg (brutto)<input class="btotal" inputmode="decimal" placeholder="0,00" value="${b.total != null ? num2.format(b.total) : ''}"></label>
-        <label class="${b.food ? '' : 'food-open'}">Speisen auf dem Beleg?<select class="bfood">
-          <option value="" ${b.food ? '' : 'selected'}>– bitte prüfen –</option>
-          <option value="ja" ${b.food === 'ja' ? 'selected' : ''}>Ja, Speisen</option>
-          <option value="nein" ${b.food === 'nein' ? 'selected' : ''}>Nein, nur Getränke</option></select></label>
-        <button type="button" class="ghost small" data-act="pdf">Als PDF sichern</button>
+        <label>${t('Betrag laut Beleg (brutto)')}<input class="btotal" inputmode="decimal" placeholder="0,00" value="${b.total != null ? num2.format(b.total) : ''}"></label>
+        <label class="${b.food ? '' : 'food-open'}">${t('Speisen auf dem Beleg?')}<select class="bfood">
+          <option value="" ${b.food ? '' : 'selected'}>${t('– bitte prüfen –')}</option>
+          <option value="ja" ${b.food === 'ja' ? 'selected' : ''}>${t('Ja, Speisen')}</option>
+          <option value="nein" ${b.food === 'nein' ? 'selected' : ''}>${t('Nein, nur Getränke')}</option></select></label>
+        <button type="button" class="ghost small" data-act="pdf">${t('Als PDF sichern')}</button>
       </div>
     </div>`).join('');
   renderBelegSum();
   $('btnOcr').disabled = !n;
-  $('btnOcr').textContent = n > 1 ? 'Belege auslesen' : 'Beleg auslesen';
+  $('btnOcr').textContent = n > 1 ? t('Belege auslesen') : t('Beleg auslesen');
 }
 // Hinweis aus dem Steuersatz (nur Inland ab 2026): 7 % = Speisen, nur 19 % = vermutlich nur Getränke
 function foodHint(b) {
   if (b.food || !b.parsed?.gross || !window.Vma) return '';
   const g = b.parsed.gross;
-  if ($('fCountry').value === 'DE' && g[7] > 0) return '<p class="hint food-hint">Laut Beleg 7 % (Speisen) – bitte bestätigen.</p>';
-  if (Vma.drinksOnlyByTax({ country: $('fCountry').value, date: $('fDate').value, gross: g })) return '<p class="hint food-hint">Laut Beleg nur 19 %, kein 7-%-Anteil für Speisen – vermutlich nur Getränke. Bitte prüfen.</p>';
+  if ($('fCountry').value === 'DE' && g[7] > 0) return `<p class="hint food-hint">${t('Laut Beleg 7 % (Speisen) – bitte bestätigen.')}</p>`;
+  if (Vma.drinksOnlyByTax({ country: $('fCountry').value, date: $('fDate').value, gross: g })) return `<p class="hint food-hint">${t('Laut Beleg nur 19 %, kein 7-%-Anteil für Speisen – vermutlich nur Getränke. Bitte prüfen.')}</p>`;
   return '';
 }
 function moveBeleg(bid, d) {
@@ -769,8 +778,8 @@ function renderBelegSum() {
   const n = form.belege.length, el = $('belegSum');
   el.hidden = !n;
   if (!n) return;
-  el.innerHTML = `<span>Gesamtsumme ${n > 1 ? plural(n, 'Beleg', 'Belege') : 'Beleg'}</span><b>${hasTotals() ? eur.format(belegSum()) : '–'}</b>
-    ${n > 1 ? '<button type="button" class="ghost small" data-act="pdfall">Alle Belege als ein PDF</button>' : ''}`;
+  el.innerHTML = `<span>${n > 1 ? t('Gesamtsumme {n} Belege', { n }) : t('Gesamtsumme Beleg')}</span><b>${hasTotals() ? eur.format(belegSum()) : '–'}</b>
+    ${n > 1 ? `<button type="button" class="ghost small" data-act="pdfall">${t('Alle Belege als ein PDF')}</button>` : ''}`;
 }
 const AMT_AUTO = ['a19', 'a7', 'a0', 'aTip'];
 const amtSnap = () => AMT_AUTO.map((id) => $(id).value).join('|');
@@ -802,7 +811,8 @@ function syncCountryAmounts() {
 async function removeBeleg(bid) {
   const i = form.belege.findIndex((b) => b.id === bid);
   if (i < 0) return;
-  if (!(await confirmDlg('Beleg entfernen', `Beleg ${i + 1} mit ${plural(form.belege[i].pages.length, 'Seite', 'Seiten')} aus dieser Abrechnung entfernen?`, 'Entfernen'))) return;
+  const np = form.belege[i].pages.length;
+  if (!(await confirmDlg(t('Beleg entfernen'), t('Beleg {n} mit {pages} aus dieser Abrechnung entfernen?', { n: i + 1, pages: `${np} ${np === 1 ? t('PL:Seite') : t('Seiten')}` }), t('Entfernen')))) return;
   form.belege.splice(i, 1);
   reaggregate(); renderRaw(); renderBelege(); syncLocOrder(); changed();
 }
@@ -817,10 +827,10 @@ const safeName = (t) => String(t || '').replace(/[^\wäöüÄÖÜß -]+/g, '').t
 // Belege (zugeschnitten) als eigenes PDF ablegen: eine A4-Seite je Belegseite
 async function saveBelegePdf(list) {
   if (inPreview) {
-    await ask('PDF in der Vorschau nicht möglich', [], '', `<p class="dlg-text">Diese Vorschau darf keine Dateien speichern. Für das PDF bitte die Online-Version öffnen:</p><p><a href="${PAGES_URL}" target="_blank" rel="noopener">${PAGES_URL}</a></p>`);
+    await ask(t('PDF in der Vorschau nicht möglich'), [], '', `<p class="dlg-text">${t('Diese Vorschau darf keine Dateien speichern. Für das PDF bitte die Online-Version öffnen:')}</p><p><a href="${PAGES_URL}" target="_blank" rel="noopener">${PAGES_URL}</a></p>`);
     return;
   }
-  $('ocrStatus').textContent = 'PDF wird erstellt …';
+  $('ocrStatus').textContent = t('PDF wird erstellt …');
   try {
     await loadScript('vendor/jspdf.umd.min.js');
     const { jsPDF } = window.jspdf;
@@ -835,13 +845,13 @@ async function saveBelegePdf(list) {
     }
     const p = $('fLocation').value.trim();
     const no = list.length === 1 && form.belege.length > 1 ? '_' + (form.belege.indexOf(list[0]) + 1) : '';
-    const name = `${list.length > 1 ? 'Belege' : 'Beleg'}_${$('fDate').value || todayIso()}${p ? '_' + safeName(p) : ''}${no}.pdf`;
-    doc.setProperties({ title: name.replace(/\.pdf$/, ''), creator: 'Bewirtungskosten-Abrechnung (Web-App)' });
+    const name = `${list.length > 1 ? t('Belege') : t('Beleg')}_${$('fDate').value || todayIso()}${p ? '_' + safeName(p) : ''}${no}.pdf`;
+    doc.setProperties({ title: name.replace(/\.pdf$/, ''), creator: t('Bewirtungskosten-Abrechnung (Web-App)') });
     const ok = await saveFile(doc.output('blob'), name);
-    $('ocrStatus').textContent = ok ? `✓ ${name} gesichert.` : '';
+    $('ocrStatus').textContent = ok ? t('✓ {name} gesichert.', { name }) : '';
   } catch (e) {
     console.error(e);
-    $('ocrStatus').textContent = 'PDF konnte nicht erstellt werden: ' + (e.message || e);
+    $('ocrStatus').textContent = t('PDF konnte nicht erstellt werden: ') + (e.message || e);
   }
 }
 // pdf.js liefert Textstücke; zu Zeilen zusammensetzen (gleiche y-Position)
@@ -858,7 +868,7 @@ function textFromPdfItems(items) {
 }
 function renderRaw() {
   const n = form.belege.length;
-  const text = form.belege.filter((b) => b.text).map((b) => (n > 1 ? `––– Beleg ${form.belege.indexOf(b) + 1} –––\n` : '') + b.text.trim()).join('\n\n');
+  const text = form.belege.filter((b) => b.text).map((b) => (n > 1 ? `––– ${t('Beleg {n}', { n: form.belege.indexOf(b) + 1 })} –––\n` : '') + b.text.trim()).join('\n\n');
   $('rawText').textContent = text;
   $('rawBox').hidden = !text;
 }
@@ -886,7 +896,7 @@ function simdSupported() {
 }
 async function getWorker() {
   if (worker) return worker;
-  $('ocrStatus').textContent = 'Texterkennung wird geladen …';
+  $('ocrStatus').textContent = t('Texterkennung wird geladen …');
   await loadScript('vendor/tesseract.min.js');
   await Promise.all([loadScript('vendor/tess-worker.js'), loadScript(simdSupported() ? 'vendor/tess-core-simd.js' : 'vendor/tess-core.js'), loadScript('vendor/tess-deu.js')]);
   const emb = window.__EMB;
@@ -903,7 +913,7 @@ async function getWorker() {
   await worker.setParameters({ preserve_interword_spaces: '1' });
   return worker;
 }
-let ocrLabel = 'Lese Beleg';
+let ocrLabel = '';
 async function runOcr(list) {
   if (!Array.isArray(list)) list = form.belege; // auch als Klick-Handler
   list = list.filter((b) => form.belege.includes(b));
@@ -912,7 +922,7 @@ async function runOcr(list) {
   try {
     for (const b of list) {
       const no = form.belege.indexOf(b) + 1;
-      ocrLabel = form.belege.length > 1 ? `Lese Beleg ${no} von ${form.belege.length}` : 'Lese Beleg';
+      ocrLabel = form.belege.length > 1 ? t('Lese Beleg {n} von {total}', { n: no, total: form.belege.length }) : t('Lese Beleg');
       // Digitale PDFs: Textlayer direkt; Fotos (und PDF-Scans ohne Text) per Texterkennung
       const usePdf = hasPdfText(b);
       let text = usePdf ? b.pdfText.trim() + '\n' : '';
@@ -931,22 +941,22 @@ async function runOcr(list) {
     if (syncLocOrder()) changed();
   } catch (e) {
     console.error(e);
-    $('ocrStatus').textContent = 'Texterkennung fehlgeschlagen. Bitte Werte von Hand eintragen.';
+    $('ocrStatus').textContent = t('Texterkennung fehlgeschlagen. Bitte Werte von Hand eintragen.');
   } finally {
     $('btnOcr').disabled = !form.belege.length;
   }
 }
 function applyParsed(r) {
   const found = [];
-  if (r.date) { $('fDate').value = r.date; found.push('Datum'); }
+  if (r.date) { $('fDate').value = r.date; found.push(t('Datum')); }
   const hasAmounts = !!(r.gross[19] || r.gross[7] || r.gross[0]);
-  if (hasAmounts) found.push('Beträge');
-  if (r.tip) found.push('Trinkgeld');
-  if (r.total != null) found.push(form.belege.length > 1 ? 'Gesamtsumme' : 'Summe');
+  if (hasAmounts) found.push(t('Beträge'));
+  if (r.tip) found.push(t('Trinkgeld'));
+  if (r.total != null) found.push(form.belege.length > 1 ? t('Gesamtsumme') : t('Summe'));
   const saved = matchSavedPlace(r.name, r.zip);
   if (saved) {
     selectLocation(saved);
-    found.push(`Ort „${saved.name}“ (gespeichert)`);
+    found.push(t('Ort „{name}“ (gespeichert)', { name: saved.name }));
   } else if (!form.locationId) {
     if (r.name && !$('fLocation').value) { $('fLocation').value = r.name; updateLocState(); }
     if (r.street && !$('fStreet').value) $('fStreet').value = r.street;
@@ -957,17 +967,17 @@ function applyParsed(r) {
       $('fZip').value = z; onZipInput();
     }
     if (/hotel/i.test(r.name || '')) $('fPlaceType').value = 'Hotel';
-    if (r.name || r.city) found.push('Ort');
+    if (r.name || r.city) found.push(t('Ort'));
   }
   // Beträge erst eintragen, wenn das Land feststeht (gespeicherte Location, PLZ-Format): Ausland = 0 %
   if (hasAmounts || r.tip) setAutoAmounts(hasAmounts ? r.gross : { 19: amt('a19'), 7: amt('a7'), 0: amt('a0') }, r.tip || amt('aTip'));
   else form.autoAmounts = amtSnap();
-  if (hasAmounts && isForeign()) found.push('Ausland: 0 % MwSt');
+  if (hasAmounts && isForeign()) found.push(t('Ausland: 0 % MwSt'));
   // Mahlzeit ableiten (nur wenn noch nichts gewählt). Inländischer Beleg ab 2026 nur mit 19 %:
   // keine Speisen (7 %), also reine Getränkebewirtung ohne Kürzung des Verpflegungsmehraufwands.
   if (!$('fMeal').value && window.Vma && Vma.drinksOnlyByTax({ country: $('fCountry').value, date: $('fDate').value, gross: r.gross })) {
     $('fMeal').value = Vma.DRINKS;
-    found.push('nur Getränke (nur 19 %)');
+    found.push(t('nur Getränke (nur 19 %)'));
   }
   // Sonst aus der Uhrzeit auf dem Beleg
   const tm = ($('rawText').textContent.match(/\b([01]?\d|2[0-3]):[0-5]\d\b/) || [])[1];
@@ -979,7 +989,7 @@ function applyParsed(r) {
   }
   updateAmounts();
   changed();
-  $('ocrStatus').textContent = found.length ? `✓ Erkannt: ${found.join(', ')}. Bitte prüfen.` : 'Nichts Sicheres erkannt – bitte Werte eintragen.';
+  $('ocrStatus').textContent = found.length ? t('✓ Erkannt: {list}. Bitte prüfen.', { list: found.join(', ') }) : t('Nichts Sicheres erkannt – bitte Werte eintragen.');
 }
 
 // ---------- Unterschrift ----------
@@ -1017,9 +1027,9 @@ function updateSigTools() {
   const use = $('btnSigUse'), sv = $('btnSigSave');
   if (!use) return;
   use.hidden = !(h && h.signature) || form.signature === h.signature;
-  use.textContent = 'Gespeicherte Unterschrift verwenden';
+  use.textContent = t('Gespeicherte Unterschrift verwenden');
   sv.hidden = !(h && form.signature) || form.signature === h.signature;
-  if (h) sv.textContent = h.signature ? `Für ${h.name} speichern (ersetzt die alte)` : `Für ${h.name} speichern`;
+  if (h) sv.textContent = t(h.signature ? 'Für {name} speichern (ersetzt die alte)' : 'Für {name} speichern', { name: h.name });
 }
 // Hochgeladenes Bild aufbereiten: weißen Hintergrund durchsichtig machen, Ränder abschneiden, höchstens 900 × 300 px
 async function signatureFromFile(file) {
@@ -1059,20 +1069,20 @@ async function uploadSignature(file) {
     sig.set(await signatureFromFile(file));
     changed();
     const h = currentHost();
-    st.textContent = h ? `✓ Unterschrift übernommen. Mit „Für ${h.name} speichern“ steht sie bei jeder Abrechnung zur Verfügung.` : '✓ Unterschrift übernommen.';
-  } catch { st.textContent = 'Das Bild konnte nicht gelesen werden oder ist leer. Bitte eine PNG-Datei mit der Unterschrift wählen.'; }
+    st.textContent = h ? t('✓ Unterschrift übernommen. Mit „Für {name} speichern“ steht sie bei jeder Abrechnung zur Verfügung.', { name: h.name }) : t('✓ Unterschrift übernommen.');
+  } catch { st.textContent = t('Das Bild konnte nicht gelesen werden oder ist leer. Bitte eine PNG-Datei mit der Unterschrift wählen.'); }
 }
 function saveSignatureForHost() {
   const h = currentHost();
   if (!h || !form.signature) return;
   h.signature = form.signature; save(); renderStamm(); updateSigTools();
-  $('sigStatus').textContent = `✓ Unterschrift für ${h.name} gespeichert.`;
+  $('sigStatus').textContent = t('✓ Unterschrift für {name} gespeichert.', { name: h.name });
 }
 function useSavedSignature() {
   const h = currentHost();
   if (!h?.signature) return;
   sig.set(h.signature); changed();
-  $('sigStatus').textContent = `✓ Gespeicherte Unterschrift von ${h.name} eingesetzt.`;
+  $('sigStatus').textContent = t('✓ Gespeicherte Unterschrift von {name} eingesetzt.', { name: h.name });
 }
 
 // ---------- Druckansicht ----------
@@ -1081,77 +1091,77 @@ function buildPrint() {
   const p = placeFromFields();
   const host = store.hosts.find((h) => h.id === $('fHost').value);
   const country = COUNTRIES.find((x) => x.code === p.country);
-  const occasion = [$('fOccasion').value, $('fOccasionNote').value.trim()].filter(Boolean).join(' – ');
+  const occasion = [t($('fOccasion').value), $('fOccasionNote').value.trim()].filter(Boolean).join(' – ');
   const participants = form.guests.length + ($('fHostAttends').checked && host ? 1 : 0);
   const row = (label, g, n, v) => `<tr><td>${label}</td><td>${n}</td><td>${v}</td><td>${g}</td></tr>`;
   const f = (x) => (x ? num2.format(x) : '–');
   const company = store.settings.company;
   const missing = [];
-  if (!$('fDate').value) missing.push('Tag der Bewirtung');
-  if (!p.name) missing.push('Ort der Bewirtung');
-  if (!host) missing.push('Gastgeber');
-  if (!form.guests.length) missing.push('bewirtete Personen');
-  else if (form.guests.some((g) => !isEmp(g) && !g.company)) missing.push('Firma bei ' + form.guests.filter((g) => !isEmp(g) && !g.company).map((g) => g.name).join(', '));
-  if (!occasion) missing.push('Anlass');
-  if (!c.gross) missing.push('Betrag');
+  if (!$('fDate').value) missing.push(t('Tag der Bewirtung'));
+  if (!p.name) missing.push(t('Ort der Bewirtung'));
+  if (!host) missing.push(t('Gastgeber'));
+  if (!form.guests.length) missing.push(t('bewirtete Personen'));
+  else if (form.guests.some((g) => !isEmp(g) && !g.company)) missing.push(t('Firma bei {names}', { names: form.guests.filter((g) => !isEmp(g) && !g.company).map((g) => g.name).join(', ') }));
+  if (!occasion) missing.push(t('Anlass'));
+  if (!c.gross) missing.push(t('Betrag'));
   const fc = window.Vma && $('fVmaClaim').value !== 'nein' && Vma.foodCheck(form.belege.map((b) => b.food));
-  if (fc && fc.open.length) missing.push(`Prüfung auf Speisen (${fc.open.map((x) => 'Beleg ' + x).join(', ')}) für die Kürzung des Verpflegungsmehraufwands`);
+  if (fc && fc.open.length) missing.push(t('Prüfung auf Speisen ({list}) für die Kürzung des Verpflegungsmehraufwands', { list: fc.open.map((x) => t('Beleg {n}', { n: x })).join(', ') }));
 
   const pages = `
   <section class="p-page">
     <header class="p-head">
       ${store.settings.logo || company ? `<div class="p-firm">${store.settings.logo ? `<img class="p-logo" src="${store.settings.logo}" alt="">` : ''}${company ? `<div class="p-company">${esc(company)}</div>${companyLines().map((l) => `<div class="p-addr">${esc(l)}</div>`).join('')}` : ''}</div>` : ''}
-      <div><h1>Bewirtungskosten-Abrechnung</h1>
+      <div><h1>${t('Bewirtungskosten-Abrechnung')}</h1>
       <div class="p-law">${esc(lawText(c))}</div></div>
     </header>
     <table class="p-facts">
-      <tr><th>Tag der Bewirtung</th><td>${esc([deDateLong($('fDate').value), mealsText()].filter(Boolean).join(' – ')) || '&nbsp;'}</td></tr>
-      <tr><th>Ort der Bewirtung${p.type ? ` (${esc(p.type)})` : ''}</th><td><b>${esc(p.name)}</b><br>${esc(p.street)}${p.street ? '<br>' : ''}${esc(p.zip)} ${esc(p.city)}${country && p.country !== 'DE' ? ', ' + esc(country.name) : ''}</td></tr>
-      ${extraPlaces().map((q, i) => `<tr><th>${i + 2}. Ort der Bewirtung</th><td><b>${esc(q.name)}</b>${placeLine(q) ? '<br>' + esc(placeLine(q)) : ''}</td></tr>`).join('')}
-      <tr><th>Gastgeber</th><td>${host ? esc(host.name) + (host.role ? `, ${esc(host.role)}` : '') : '&nbsp;'}</td></tr>
+      <tr><th>${t('Tag der Bewirtung')}</th><td>${esc([deDateLong($('fDate').value), mealsText()].filter(Boolean).join(' – ')) || '&nbsp;'}</td></tr>
+      <tr><th>${t('Ort der Bewirtung')}${p.type ? ` (${esc(t(p.type))})` : ''}</th><td><b>${esc(p.name)}</b><br>${esc(p.street)}${p.street ? '<br>' : ''}${esc(p.zip)} ${esc(p.city)}${country && p.country !== 'DE' ? ', ' + esc(cName(country)) : ''}</td></tr>
+      ${extraPlaces().map((q, i) => `<tr><th>${t('{n}. Ort der Bewirtung', { n: i + 2 })}</th><td><b>${esc(q.name)}</b>${placeLine(q) ? '<br>' + esc(placeLine(q)) : ''}</td></tr>`).join('')}
+      <tr><th>${t('Gastgeber')}</th><td>${host ? esc(host.name) + (host.role ? `, ${esc(host.role)}` : '') : '&nbsp;'}</td></tr>
       ${(() => {
         const li = (arr) => `<ol>${arr.map((g) => `<li>${esc(g.name)}${g.company ? ` <span class="p-muted">– ${esc(g.company)}</span>` : ''}</li>`).join('')}</ol>`;
         const all = sortedGuests(), k = all.filter((g) => !isEmp(g)), m = all.filter(isEmp);
-        if (!k.length && !m.length) return '<tr><th>Bewirtete Personen</th><td>&nbsp;</td></tr>';
-        return (k.length ? `<tr><th>Bewirtete Kunden / Gäste</th><td>${li(k)}</td></tr>` : '') + (m.length ? `<tr><th>Bewirtete Mitarbeiter</th><td>${li(m)}</td></tr>` : '');
+        if (!k.length && !m.length) return `<tr><th>${t('Bewirtete Personen')}</th><td>&nbsp;</td></tr>`;
+        return (k.length ? `<tr><th>${t('Bewirtete Kunden / Gäste')}</th><td>${li(k)}</td></tr>` : '') + (m.length ? `<tr><th>${t('Bewirtete Mitarbeiter')}</th><td>${li(m)}</td></tr>` : '');
       })()}
-      <tr><th>Teilnehmer gesamt</th><td>${participants} Person${participants === 1 ? '' : 'en'}${$('fHostAttends').checked && host ? ' (einschließlich Gastgeber)' : ''}</td></tr>
-      <tr><th>Anlass der Bewirtung</th><td>${esc(occasion) || '&nbsp;'}</td></tr>
+      <tr><th>${t('Teilnehmer gesamt')}</th><td>${esc(participantsText(participants, $('fHostAttends').checked && host))}</td></tr>
+      <tr><th>${t('Anlass der Bewirtung')}</th><td>${esc(occasion) || '&nbsp;'}</td></tr>
     </table>
 
-    <h2>Höhe der Aufwendungen</h2>
+    <h2>${t('Höhe der Aufwendungen')}</h2>
     <table class="p-amounts">
-      <thead><tr><th></th><th>Netto</th><th>MwSt</th><th>Brutto</th></tr></thead>
+      <thead><tr><th></th><th>${t('Netto')}</th><th>${t('MwSt')}</th><th>${t('Brutto')}</th></tr></thead>
       <tbody>
-        ${row('Speisen und Getränke 19 %', f(c.line[19].gross), f(c.line[19].gross && c.line[19].net), f(c.line[19].gross && c.line[19].vat))}
-        ${row('Speisen und Getränke 7 %', f(c.line[7].gross), f(c.line[7].gross && c.line[7].net), f(c.line[7].gross && c.line[7].vat))}
-        ${row('Steuerfrei / 0 %', f(c.line[0].gross), f(c.line[0].gross), '–')}
-        ${row('Trinkgeld', f(c.tip), f(c.tip), '–')}
-        ${row('Auslandseinsatzentgelt Karte', f(c.fee), f(c.fee), '–')}
+        ${row(t('Speisen und Getränke 19 %'), f(c.line[19].gross), f(c.line[19].gross && c.line[19].net), f(c.line[19].gross && c.line[19].vat))}
+        ${row(t('Speisen und Getränke 7 %'), f(c.line[7].gross), f(c.line[7].gross && c.line[7].net), f(c.line[7].gross && c.line[7].vat))}
+        ${row(t('Steuerfrei / 0 %'), f(c.line[0].gross), f(c.line[0].gross), '–')}
+        ${row(t('Trinkgeld'), f(c.tip), f(c.tip), '–')}
+        ${row(t('Auslandseinsatzentgelt Karte'), f(c.fee), f(c.fee), '–')}
       </tbody>
-      <tfoot><tr><td>Gesamtbetrag</td><td>${num2.format(c.net)}</td><td>${num2.format(c.vat)}</td><td>${eur.format(c.gross)}</td></tr></tfoot>
+      <tfoot><tr><td>${t('Gesamtbetrag')}</td><td>${num2.format(c.net)}</td><td>${num2.format(c.vat)}</td><td>${eur.format(c.gross)}</td></tr></tfoot>
     </table>
     <table class="p-split">
-      <tr><td>Vorsteuer${c.foreign ? ' (ausländische Rechnung, kein Vorsteuerabzug)' : ''}</td><td>${eur.format(c.inputTax)}</td></tr>
+      <tr><td>${t('Vorsteuer')}${c.foreign ? t(' (ausländische Rechnung, kein Vorsteuerabzug)') : ''}</td><td>${eur.format(c.inputTax)}</td></tr>
       ${c.internal
-        ? `<tr class="p-internal"><td>Interne Bewirtung – 100 % abzugsfähig</td><td></td></tr>
-      <tr><td>Betriebsausgabe, voll abzugsfähig (100 % von ${num2.format(c.base7030)})</td><td>${eur.format(c.deductible)}</td></tr>`
-        : `<tr><td>Betriebsausgabe, abzugsfähig (70 % von ${num2.format(c.base7030)})</td><td>${eur.format(c.deductible)}</td></tr>
-      <tr><td>Betriebsausgabe, nicht abzugsfähig (30 %)</td><td>${eur.format(c.nonDeductible)}</td></tr>`}
-      ${c.feeFull && c.fee ? `<tr><td>Auslandseinsatzentgelt als Bankgebühr, voll abzugsfähig</td><td>${eur.format(c.fee)}</td></tr>` : ''}
+        ? `<tr class="p-internal"><td>${t('Interne Bewirtung – 100 % abzugsfähig')}</td><td></td></tr>
+      <tr><td>${t('Betriebsausgabe, voll abzugsfähig (100 % von {base})', { base: num2.format(c.base7030) })}</td><td>${eur.format(c.deductible)}</td></tr>`
+        : `<tr><td>${t('Betriebsausgabe, abzugsfähig (70 % von {base})', { base: num2.format(c.base7030) })}</td><td>${eur.format(c.deductible)}</td></tr>
+      <tr><td>${t('Betriebsausgabe, nicht abzugsfähig (30 %)')}</td><td>${eur.format(c.nonDeductible)}</td></tr>`}
+      ${c.feeFull && c.fee ? `<tr><td>${t('Auslandseinsatzentgelt als Bankgebühr, voll abzugsfähig')}</td><td>${eur.format(c.fee)}</td></tr>` : ''}
     </table>
     <p class="p-note">${esc(noteText(c))}</p>
     ${internalHints(c).map((h) => `<p class="p-note">${esc(h)}</p>`).join('')}
 
     <div class="p-sign">
-      <div class="p-sign-field"><div class="p-sign-val">${esc($('fSignPlace').value)}${$('fSignPlace').value && $('fSignDate').value ? ', ' : ''}${esc(deDate($('fSignDate').value))}</div><div class="p-line">Ort, Datum</div></div>
-      <div class="p-sign-field"><div class="p-sign-val sig">${form.signature ? `<img src="${form.signature}" alt="Unterschrift">` : ''}</div><div class="p-line">Unterschrift Gastgeber${host ? ` (${esc(host.name)})` : ''}</div></div>
+      <div class="p-sign-field"><div class="p-sign-val">${esc($('fSignPlace').value)}${$('fSignPlace').value && $('fSignDate').value ? ', ' : ''}${esc(deDate($('fSignDate').value))}</div><div class="p-line">${t('Ort, Datum')}</div></div>
+      <div class="p-sign-field"><div class="p-sign-val sig">${form.signature ? `<img src="${form.signature}" alt="${t('Unterschrift')}">` : ''}</div><div class="p-line">${t('Unterschrift Gastgeber')}${host ? ` (${esc(host.name)})` : ''}</div></div>
     </div>
   </section>
   ${anlagen(p.name).map((pg) => `
   <section class="p-page p-receipt">
     <div class="p-receipt-h">${esc(pg.label)}</div>
-    <img src="${pg.src}" alt="Beleg"${pg.pdf ? ' data-pdf-page' : ''}>
+    <img src="${pg.src}" alt="${t('Beleg')}"${pg.pdf ? ' data-pdf-page' : ''}>
   </section>`).join('')}`;
   $('print').innerHTML = pages;
   // Belege in (geschätzter) Originalgröße statt seitenfüllend; A4 abzüglich Rand: 178 × 250 mm
@@ -1166,19 +1176,23 @@ function buildPrint() {
 }
 const PAGES_URL = 'https://marcoerrore-design.github.io/Bewirtungskosten/';
 const inPreview = (() => { try { return window.self !== window.top; } catch { return true; } })();
+// „4 Personen (einschließlich Gastgeber)“
+function participantsText(n, hostAttends) {
+  return (n === 1 ? t('1 Person') : t('{n} Personen', { n })) + (hostAttends ? t(' (einschließlich Gastgeber)') : '');
+}
 // Untertitel der Abrechnung
 function lawText(c) {
   return c.internal
-    ? 'Interne Bewirtung von Mitarbeitern (Teamessen): Nachweis der Höhe und der betrieblichen Veranlassung. Keine Abzugsbeschränkung nach § 4 Abs. 5 Satz 1 Nr. 2 EStG (R 4.10 Abs. 7 EStR).'
-    : 'Angaben zum Nachweis der Höhe und der betrieblichen Veranlassung von Bewirtungsaufwendungen (§ 4 Abs. 5 Satz 1 Nr. 2 EStG)';
+    ? t('Interne Bewirtung von Mitarbeitern (Teamessen): Nachweis der Höhe und der betrieblichen Veranlassung. Keine Abzugsbeschränkung nach § 4 Abs. 5 Satz 1 Nr. 2 EStG (R 4.10 Abs. 7 EStR).')
+    : t('Angaben zum Nachweis der Höhe und der betrieblichen Veranlassung von Bewirtungsaufwendungen (§ 4 Abs. 5 Satz 1 Nr. 2 EStG)');
 }
 // Text unter den Beträgen
 function noteText(c) {
   const n = form.belege.length;
-  const base = !n ? 'Rechnung: bitte beifügen.'
-    : n === 1 ? 'Die Rechnung ist als Anlage beigefügt.'
-    : `Die ${n} Belege sind als Anlage beigefügt${hasTotals() ? ` (zusammen ${eur.format(belegSum())})` : ''}.`;
-  return base + (c.tip ? ' Das Trinkgeld ist nicht auf der Rechnung ausgewiesen und wird vom Gastgeber durch Unterschrift bestätigt.' : '');
+  const base = !n ? t('Rechnung: bitte beifügen.')
+    : n === 1 ? t('Die Rechnung ist als Anlage beigefügt.')
+    : t('Die {n} Belege sind als Anlage beigefügt{sum}.', { n, sum: hasTotals() ? t(' (zusammen {sum})', { sum: eur.format(belegSum()) }) : '' });
+  return base + (c.tip ? t(' Das Trinkgeld ist nicht auf der Rechnung ausgewiesen und wird vom Gastgeber durch Unterschrift bestätigt.') : '');
 }
 // Alle Belegseiten als Anlagen, mit Überschrift je Seite
 function anlagen(placeName) {
@@ -1187,10 +1201,10 @@ function anlagen(placeName) {
   let k = 0;
   form.belege.forEach((b, bi) => b.pages.forEach((pg, pi) => {
     k++;
-    const which = many ? `Beleg ${bi + 1}` : 'Beleg';
-    const pageNo = b.pages.length > 1 ? ` (Seite ${pi + 1}/${b.pages.length})` : '';
+    const which = many ? t('Beleg {n}', { n: bi + 1 }) : t('Beleg');
+    const pageNo = b.pages.length > 1 ? t(' (Seite {p}/{n})', { p: pi + 1, n: b.pages.length }) : '';
     const amount = many && b.total != null && pi === 0 ? ` · ${eur.format(b.total)}` : '';
-    out.push({ src: pg.src, pdf: !!pg.pdf, label: `Anlage ${N > 1 ? `${k}/${N} ` : ''}– ${which}${pageNo} vom ${date}, ${placeName || ''}${amount}` });
+    out.push({ src: pg.src, pdf: !!pg.pdf, label: t('Anlage {k}– {which}{page} vom {date}, {place}{amount}', { k: N > 1 ? `${k}/${N} ` : '', which, page: pageNo, date, place: placeName || '', amount }) });
   }));
   return out;
 }
@@ -1207,35 +1221,35 @@ function pdfData() {
     company: store.settings.company, companyLines: companyLines(), logo: store.settings.logo,
     date: deDate($('fDate').value),
     dateLong: [deDateLong($('fDate').value), mealsText()].filter(Boolean).join(' – '),
-    place: { ...p, countryName: country && p.country !== 'DE' ? country.name : '' },
+    place: { ...p, type: t(p.type), countryName: country && p.country !== 'DE' ? cName(country) : '' },
     extraPlaces: extraPlaces(),
     host: host ? host.name + (host.role ? `, ${host.role}` : '') : '',
     hostName: host ? host.name : '',
     guests: sortedGuests(),
     persons: n,
-    participants: `${n} Person${n === 1 ? '' : 'en'}${hostAttends ? ' (einschließlich Gastgeber)' : ''}`,
-    occasion: [$('fOccasion').value, $('fOccasionNote').value.trim()].filter(Boolean).join(' – '),
+    participants: participantsText(n, hostAttends),
+    occasion: [t($('fOccasion').value), $('fOccasionNote').value.trim()].filter(Boolean).join(' – '),
     calc: c,
     note: noteText(c),
     law: lawText(c),
     hints: internalHints(c),
     signPlaceDate, signature: form.signature, pages: anlagen(p.name),
-    vma: (() => { const v = vmaNow(); if (v && v.rate) v.placeLabel = vmaPlace(v.rate); if (v && v.items) for (const x of v.items) { x.text = vmaItemText(x); x.placeLabel = vmaPlace(x.rate); } if (v) { v.city = p.city; v.countryFull = country ? country.name : p.country; } return v; })(),
-    fileName: `Bewirtungskosten-Abrechnung_${$('fDate').value || todayIso()}${p.name ? '_' + safeName(p.name) : ''}.pdf`,
+    vma: (() => { const v = vmaNow(); if (v && v.rate) v.placeLabel = vmaPlace(v.rate); if (v && v.items) for (const x of v.items) { x.text = vmaItemText(x); x.placeLabel = vmaPlace(x.rate); } if (v) { v.city = p.city; v.countryFull = country ? cName(country) : p.country; } return v; })(),
+    fileName: `${t('Bewirtungskosten-Abrechnung').replace(/\s+/g, '-')}_${$('fDate').value || todayIso()}${p.name ? '_' + safeName(p.name) : ''}.pdf`,
   };
 }
 let lastPdf = null;
 async function doPrint() {
   const missing = buildPrint();
   if (inPreview) {
-    await ask('PDF in der Vorschau nicht möglich', [], '', `<p class="dlg-text">Diese Vorschau darf keine Dateien speichern. Für das PDF bitte die Online-Version öffnen:</p><p><a href="${PAGES_URL}" target="_blank" rel="noopener">${PAGES_URL}</a></p>`);
+    await ask(t('PDF in der Vorschau nicht möglich'), [], '', `<p class="dlg-text">${t('Diese Vorschau darf keine Dateien speichern. Für das PDF bitte die Online-Version öffnen:')}</p><p><a href="${PAGES_URL}" target="_blank" rel="noopener">${PAGES_URL}</a></p>`);
     return;
   }
-  if (missing.length && !(await confirmDlg('Angaben fehlen', `Es fehlen noch: ${missing.join(', ')}. Trotzdem ein PDF erstellen?`, 'Trotzdem erstellen'))) return;
+  if (missing.length && !(await confirmDlg(t('Angaben fehlen'), t('Es fehlen noch: {list}. Trotzdem ein PDF erstellen?', { list: missing.join(', ') }), t('Trotzdem erstellen')))) return;
   const btns = [$('btnPrint'), $('btnPrint2')];
   btns.forEach((b) => { b.disabled = true; });
   const label = $('btnPrint2').textContent;
-  $('btnPrint2').textContent = 'PDF wird erstellt …';
+  $('btnPrint2').textContent = t('PDF wird erstellt …');
   try {
     await loadScript('vendor/jspdf.umd.min.js');
     await loadScript('js/pdf-export.js');
@@ -1247,7 +1261,7 @@ async function doPrint() {
     showPdfReady();
   } catch (e) {
     console.error(e);
-    await ask('PDF konnte nicht erstellt werden', [], '', `<p class="dlg-text">${esc(e.message || e)}</p>`);
+    await ask(t('PDF konnte nicht erstellt werden'), [], '', `<p class="dlg-text">${esc(e.message || e)}</p>`);
   } finally {
     btns.forEach((b) => { b.disabled = false; });
     $('btnPrint2').textContent = label;
@@ -1259,14 +1273,14 @@ function showPdfReady() {
   const kb = Math.round(lastPdf.blob.size / 1024);
   const html = `<p class="dlg-text">${esc(lastPdf.name)} · ${kb > 1024 ? (kb / 1024).toFixed(1) + ' MB' : kb + ' KB'}</p>
     <div class="pdf-actions">
-      ${canShare ? '<button type="button" class="primary" data-pdf="share">Teilen, drucken oder sichern</button>' : ''}
-      <a class="btn-like ${canShare ? '' : 'primary'}" data-pdf="download" href="${lastPdf.url}" download="${esc(lastPdf.name)}">PDF herunterladen</a>
-      <a class="btn-like" data-pdf="open" href="${lastPdf.url}" target="_blank" rel="noopener">PDF ansehen</a>
-      ${window.matchMedia('(hover: hover)').matches ? '<button type="button" class="ghost" data-pdf="print">Direkt drucken (Browser)</button>' : ''}
+      ${canShare ? `<button type="button" class="primary" data-pdf="share">${t('Teilen, drucken oder sichern')}</button>` : ''}
+      <a class="btn-like ${canShare ? '' : 'primary'}" data-pdf="download" href="${lastPdf.url}" download="${esc(lastPdf.name)}">${t('PDF herunterladen')}</a>
+      <a class="btn-like" data-pdf="open" href="${lastPdf.url}" target="_blank" rel="noopener">${t('PDF ansehen')}</a>
+      ${window.matchMedia('(hover: hover)').matches ? `<button type="button" class="ghost" data-pdf="print">${t('Direkt drucken (Browser)')}</button>` : ''}
     </div>
-    ${canShare ? '<p class="hint">Im Teilen-Menü findest du „Drucken“, „In Dateien sichern“ und Mail.</p>' : ''}`;
+    ${canShare ? `<p class="hint">${t('Im Teilen-Menü findest du „Drucken“, „In Dateien sichern“ und Mail.')}</p>` : ''}`;
   const dlg = $('dlg');
-  ask('PDF ist fertig', [], '', html);
+  ask(t('PDF ist fertig'), [], '', html);
   $('dlgBody').querySelector('.pdf-actions').addEventListener('click', async (e) => {
     const t = e.target.closest('[data-pdf]'); if (!t) return;
     if (t.dataset.pdf === 'share') {
@@ -1311,11 +1325,16 @@ async function saveFile(blob, name) {
 }
 // ---------- Stammdaten als Excel-Datei (CSV) ----------
 // Eine Datei für alle Stammdaten; Spalte „Typ“ sagt, was die Zeile ist. Semikolon + UTF-8 mit BOM, damit Excel (DE) sie direkt öffnet.
-const CSV_COLS = ['Typ', 'Name', 'Firma', 'Funktion', 'Straße', 'PLZ', 'Ort', 'Land', 'Art'];
-const CSV_TYPES = { firma: 'Firma', gastgeber: 'Gastgeber', gast: 'Kunde', mitarbeiter: 'Mitarbeiter', location: 'Location', anlass: 'Anlass' };
+// Spaltennamen und Typen in der eingestellten Sprache; der Import versteht beide Sprachen
+const CSV_COLS_DE = ['Typ', 'Name', 'Firma', 'Funktion', 'Straße', 'PLZ', 'Ort', 'Land', 'Art'];
+const CSV_TYPES_DE = { firma: 'Firma', gastgeber: 'Gastgeber', gast: 'Kunde', mitarbeiter: 'Mitarbeiter', location: 'Location', anlass: 'Anlass' };
+const csvCols = () => CSV_COLS_DE.map((c) => t('CSV:' + c));
+const csvType = (k) => t('CSV:' + CSV_TYPES_DE[k]);
+// Angezeigte Bezeichnung (z. B. „Other“, „Project meeting“) zurück auf den gespeicherten deutschen Wert
+const fromLabel = (v, list) => list.find((x) => x.toLowerCase() === String(v || '').toLowerCase() || window.I18n.en(x).toLowerCase() === String(v || '').toLowerCase()) || v;
 const typeKey = (t) => {
   const n = String(t || '').toLowerCase().replace(/[^a-zäöüß]/g, '');
-  if (/^(firma|unternehmen|company|eigenefirma)$/.test(n)) return 'firma';
+  if (/^(firma|unternehmen|company|eigenefirma|owncompany)$/.test(n)) return 'firma';
   if (/^(gastgeber|host)/.test(n)) return 'gastgeber';
   if (/^(mitarbeiter(in|innen)?|employees?|staff|kollegen?|kollegin)$/.test(n)) return 'mitarbeiter';
   if (/^(kunden?|kundin|geschäftspartner(in)?|geschaeftspartner|customers?|bewirteteperson(en)?|gast|gäste|gaeste|guests?|person(en)?)$/.test(n)) return 'gast';
@@ -1331,22 +1350,31 @@ const countryCode = (v) => {
   return c ? c.code : t.toUpperCase().slice(0, 2);
 };
 function stammRows() {
-  const f = store.settings, rows = [CSV_COLS];
-  if (f.company || f.street || f.city) rows.push([CSV_TYPES.firma, f.company, '', '', f.street, f.zip, f.city, f.country || 'DE', '']);
-  for (const h of store.hosts) rows.push([CSV_TYPES.gastgeber, h.name, '', h.role || '', '', '', '', '', '']);
-  for (const g of store.guests.filter((x) => !isEmp(x))) rows.push([CSV_TYPES.gast, g.name, g.company || '', '', '', '', '', '', '']);
-  for (const g of store.guests.filter(isEmp)) rows.push([CSV_TYPES.mitarbeiter, g.name, g.company || '', '', '', '', '', '', '']);
-  for (const p of store.places) rows.push([CSV_TYPES.location, p.name, '', '', p.street, p.zip, p.city, p.country || 'DE', p.type || 'Restaurant']);
-  for (const o of store.occasions) rows.push([CSV_TYPES.anlass, o, '', '', '', '', '', '', '']);
+  const f = store.settings, rows = [csvCols()];
+  if (f.company || f.street || f.city) rows.push([csvType('firma'), f.company, '', '', f.street, f.zip, f.city, f.country || 'DE', '']);
+  for (const h of store.hosts) rows.push([csvType('gastgeber'), h.name, '', h.role || '', '', '', '', '', '']);
+  for (const g of store.guests.filter((x) => !isEmp(x))) rows.push([csvType('gast'), g.name, g.company || '', '', '', '', '', '', '']);
+  for (const g of store.guests.filter(isEmp)) rows.push([csvType('mitarbeiter'), g.name, g.company || '', '', '', '', '', '', '']);
+  for (const p of store.places) rows.push([csvType('location'), p.name, '', '', p.street, p.zip, p.city, p.country || 'DE', t(p.type || 'Restaurant')]);
+  for (const o of store.occasions) rows.push([csvType('anlass'), t(o), '', '', '', '', '', '', '']);
   return rows;
 }
 function exportStore() {
   const rows = stammRows();
   saveFile(new Blob([csvText(rows)], { type: 'text/csv;charset=utf-8' }), `bewirtung-stammdaten-${todayIso()}.csv`)
-    .then((ok) => { if (ok) $('csvStatus').textContent = `✓ ${rows.length - 1} Einträge exportiert.`; });
+    .then((ok) => { if (ok) $('csvStatus').textContent = t('✓ {n} Einträge exportiert.', { n: rows.length - 1 }); });
 }
 function downloadTemplate() {
-  const rows = [CSV_COLS,
+  const rows = window.I18n.lang() === 'en' ? [csvCols(),
+    ['# Template: rows starting with # are ignored on import. Copy the example rows, remove the # in the Type column and replace the values.'],
+    ['# Type = Company, Host, Customer, Employee, Location or Occasion. Country as a code (DE, AT, CH …). Category = Restaurant, Hotel or Other.'],
+    ['#Company', 'Sample Ltd', '', '', 'Main Street 1', '20095', 'Hamburg', 'DE', ''],
+    ['#Host', 'Erika Sample', '', 'Managing Director', '', '', '', '', ''],
+    ['#Customer', 'Max Example', 'Example Inc.', '', '', '', '', '', ''],
+    ['#Employee', 'Anna Sample', 'Sample Ltd', '', '', '', '', '', ''],
+    ['#Location', 'Restaurant Example', '', '', 'Market Square 3', '80331', 'Munich', 'DE', 'Restaurant'],
+    ['#Occasion', 'Project meeting', '', '', '', '', '', '', ''],
+  ] : [csvCols(),
     ['# Vorlage: Zeilen mit # werden beim Import ignoriert. Beispielzeilen kopieren, # in der Spalte Typ entfernen und Werte ersetzen.'],
     ['# Typ = Firma, Gastgeber, Kunde, Mitarbeiter, Location oder Anlass. Land als Kürzel (DE, AT, CH …). Art = Restaurant, Hotel oder Sonstiges.'],
     ['#Firma', 'Muster GmbH', '', '', 'Hauptstraße 1', '20095', 'Hamburg', 'DE', ''],
@@ -1381,8 +1409,8 @@ function importCsv(text) {
   const head = rows[0].map(norm);
   const col = (...names) => head.findIndex((h) => names.includes(h));
   const ix = { typ: col('typ', 'type', 'art der daten'), name: col('name'), firma: col('firma', 'company', 'unternehmen'), funktion: col('funktion', 'rolle', 'role', 'position'),
-    strasse: col('straße', 'strasse', 'street', 'straßehausnummer'), plz: col('plz', 'postleitzahl', 'zip'), ort: col('ort', 'stadt', 'city'), land: col('land', 'country'), art: col('art', 'kategorie') };
-  if (ix.typ < 0 || ix.name < 0) throw new Error('Spalten „Typ“ und „Name“ fehlen');
+    strasse: col('straße', 'strasse', 'street', 'straßehausnummer'), plz: col('plz', 'postleitzahl', 'zip', 'postcode', 'postalcode', 'zipcode'), ort: col('ort', 'stadt', 'city', 'town'), land: col('land', 'country'), art: col('art', 'kategorie', 'category') };
+  if (ix.typ < 0 || ix.name < 0) throw new Error(t('Spalten „Typ“ und „Name“ fehlen'));
   const get = (r, k) => (ix[k] >= 0 ? String(r[ix[k]] ?? '').trim() : '');
   const n = { firma: 0, gastgeber: 0, gast: 0, mitarbeiter: 0, location: 0, anlass: 0 }; let skipped = 0;
   for (const r of rows.slice(1)) {
@@ -1402,12 +1430,13 @@ function importCsv(text) {
       const g0 = emp ? { name, company: get(r, 'firma') || store.settings.company || '', kind: 'mitarbeiter' } : { name, company: get(r, 'firma') };
       if (!store.guests.some((g) => guestKey(g) === guestKey(g0))) { store.guests.push(g0); n[t]++; }
     } else if (t === 'location') {
-      const p = { type: get(r, 'art') || 'Restaurant', name, street: get(r, 'strasse'), country: countryCode(get(r, 'land')) || 'DE', zip: get(r, 'plz'), city: get(r, 'ort') };
+      const p = { type: fromLabel(get(r, 'art'), PLACE_TYPES) || 'Restaurant', name, street: get(r, 'strasse'), country: countryCode(get(r, 'land')) || 'DE', zip: get(r, 'plz'), city: get(r, 'ort') };
       const ex = store.places.find((x) => x.name.toLowerCase() === name.toLowerCase() && (x.city || '').toLowerCase() === p.city.toLowerCase());
       if (ex) { for (const k of Object.keys(p)) if (p[k]) ex[k] = p[k]; } else { store.places.push({ id: uid(), ...p }); n.location++; }
       if (p.zip && p.city) remember(p.country, p.zip, p.city);
     } else if (t === 'anlass') {
-      if (!store.occasions.some((o) => o.toLowerCase() === name.toLowerCase())) { store.occasions.push(name); n.anlass++; }
+      const o0 = fromLabel(name, DEFAULT_OCCASIONS);
+      if (!store.occasions.some((o) => o.toLowerCase() === o0.toLowerCase())) { store.occasions.push(o0); n.anlass++; }
     }
   }
   return { n, skipped };
@@ -1416,12 +1445,13 @@ async function importStore(file) {
   const st = $('csvStatus');
   try {
     const text = await file.text();
-    if (/^\s*[{[]/.test(text.replace(/^﻿/, ''))) { importJson(JSON.parse(text)); st.textContent = '✓ Stammdaten importiert'; return; }
+    if (/^\s*[{[]/.test(text.replace(/^﻿/, ''))) { importJson(JSON.parse(text)); st.textContent = t('✓ Stammdaten importiert'); return; }
     const { n, skipped } = importCsv(text);
     save(); renderAll(); loadSettings();
-    const parts = [n.gastgeber && `${n.gastgeber} Gastgeber`, n.gast && `${n.gast} Kunde${n.gast === 1 ? '' : 'n'}`, n.mitarbeiter && `${n.mitarbeiter} Mitarbeiter`, n.location && `${n.location} Location${n.location === 1 ? '' : 's'}`, n.anlass && `${n.anlass} Anlass${n.anlass === 1 ? '' : 'e'}`.replace('Anlasse', 'Anlässe'), n.firma && 'Firmendaten'].filter(Boolean);
-    st.textContent = (parts.length ? `✓ Importiert: ${parts.join(', ')}.` : 'Keine neuen Einträge gefunden.') + (skipped ? ` ${skipped} Zeile${skipped === 1 ? '' : 'n'} übersprungen (Typ unbekannt oder Name fehlt).` : '');
-  } catch (e) { st.textContent = 'Import fehlgeschlagen: ' + (e.message && e.message !== 'leer' ? e.message : 'keine gültige Datei') + '.'; }
+    const cnt = (k, one, many) => n[k] && `${n[k]} ${n[k] === 1 ? t(one) : t(many)}`;
+    const parts = [cnt('gastgeber', 'PL:Gastgeber1', 'PL:Gastgeber'), cnt('gast', 'PL:Kunde', 'PL:Kunden'), cnt('mitarbeiter', 'PL:Mitarbeiter1', 'PL:Mitarbeiter'), cnt('location', 'PL:Location', 'PL:Locations'), cnt('anlass', 'PL:Anlass', 'PL:Anlässe'), n.firma && t('Firmendaten')].filter(Boolean);
+    st.textContent = (parts.length ? t('✓ Importiert: {list}.', { list: parts.join(', ') }) : t('Keine neuen Einträge gefunden.')) + (skipped ? ' ' + t(skipped === 1 ? '1 Zeile übersprungen (Typ unbekannt oder Name fehlt).' : '{n} Zeilen übersprungen (Typ unbekannt oder Name fehlt).', { n: skipped }) : '');
+  } catch (e) { st.textContent = t('Import fehlgeschlagen: ') + (e.message && e.message !== 'leer' ? e.message : t('keine gültige Datei')) + '.'; }
 }
 // Älteres JSON-Format (und Komplett-Backup) weiterhin lesbar
 function importJson(s) {
@@ -1436,7 +1466,7 @@ function importJson(s) {
 }
 function renderLogo() {
   const l = store.settings.logo;
-  $('logoBox').innerHTML = l ? `<img src="${l}" alt="Firmenlogo">` : '<span class="hint">Kein Logo</span>';
+  $('logoBox').innerHTML = l ? `<img src="${l}" alt="${t('Firmenlogo')}">` : `<span class="hint">${t('Kein Logo')}</span>`;
   $('btnLogoDel').hidden = !l;
 }
 // Logo als PNG (Transparenz bleibt erhalten), höchstens 800 px breit/hoch
@@ -1453,10 +1483,20 @@ async function logoToDataUrl(file) {
 function companyLines() {
   const st = store.settings;
   const country = COUNTRIES.find((c) => c.code === st.country);
-  return [st.street, [st.zip, st.city].filter(Boolean).join(' ') + (country && st.country !== 'DE' && (st.zip || st.city) ? ', ' + country.name : '')].filter((x) => x && x.trim());
+  return [st.street, [st.zip, st.city].filter(Boolean).join(' ') + (country && st.country !== 'DE' && (st.zip || st.city) ? ', ' + cName(country) : '')].filter((x) => x && x.trim());
 }
 const alertStatus = (t) => { $('plzStatus').textContent = t; };
+// Sprache umstellen (Stammdaten): wird gespeichert und sofort auf alle Ansichten angewendet
+function setLang(l) {
+  store.settings.lang = l === 'en' ? 'en' : 'de'; save();
+  window.I18n.setLang(store.settings.lang);
+  renderCountry(); renderAll(); renderLogo(); renderBelege(); renderRaw(); updateAmounts();
+  if (current) { $('editTitle').textContent = current.saved ? t('Abrechnung bearbeiten') : t('Neue Abrechnung'); updateSummaries(); }
+  for (const id of ['saveState', 'csvStatus', 'backupStatus', 'delYearStatus', 'plzStatus', 'ocrStatus', 'sigStatus']) $(id).textContent = '';
+  renderReportList(); renderYears();
+}
 function loadSettings() {
+  $('sLang').value = window.I18n.lang();
   for (const [id, k] of [['sCompany', 'company'], ['sStreet', 'street'], ['sZip', 'zip'], ['sCity', 'city'], ['sCountry', 'country']]) $(id).value = store.settings[k] || (k === 'country' ? 'DE' : '');
   renderLogo();
 }
@@ -1575,7 +1615,7 @@ function bind() {
   $('btnSigSave').onclick = saveSignatureForHost;
   $('btnSigUse').onclick = useSavedSignature;
   $('btnAddHost').onclick = async () => {
-    const v = await ask('Gastgeber anlegen', [{ label: 'Name', required: true }, { label: 'Funktion / Firma (optional)' }]);
+    const v = await ask(t('Gastgeber anlegen'), [{ label: t('Name'), required: true }, { label: t('Funktion / Firma (optional)') }]);
     if (!v || !v[0]) return;
     const h = { id: uid(), name: v[0], role: v[1] };
     store.hosts.push(h); store.settings.lastHostId = h.id; save();
@@ -1591,7 +1631,7 @@ function bind() {
     $('fGuestSel').value = '';
     if (!g) return;
     if (!g.company) {
-      const v = await ask(`Firma von ${g.name}`, [{ label: 'Firma *', required: true }], 'Übernehmen');
+      const v = await ask(t('Firma von {name}', { name: g.name }), [{ label: t('Firma *'), required: true }], t('Übernehmen'));
       if (!v || !v[0]) return;
       g.company = v[0]; save(); renderStamm();
     }
@@ -1602,7 +1642,7 @@ function bind() {
     form.guests.splice(Number(b.dataset.i), 1); renderChips(); renderGuestLists(); suggestOccasion(); changed();
   });
   $('btnAddOccasion').onclick = async () => {
-    const v = await ask('Anlass hinzufügen', [{ label: 'Anlass', required: true }]);
+    const v = await ask(t('Anlass hinzufügen'), [{ label: t('Anlass'), required: true }]);
     if (!v || !v[0]) return;
     if (!store.occasions.includes(v[0])) store.occasions.push(v[0]);
     save(); renderOccasions(); $('fOccasion').value = v[0]; renderStamm(); changed();
@@ -1628,7 +1668,7 @@ function bind() {
     const f = e.target.files[0]; e.target.value = '';
     if (!f) return;
     try { store.settings.logo = await logoToDataUrl(f); save(); renderLogo(); }
-    catch { alertStatus('Logo konnte nicht gelesen werden.'); }
+    catch { alertStatus(t('Logo konnte nicht gelesen werden.')); }
   });
   $('btnLogoDel').onclick = () => { store.settings.logo = ''; save(); renderLogo(); };
   $('stammLists').addEventListener('click', (e) => {
@@ -1637,13 +1677,14 @@ function bind() {
     const sd = e.target.closest('[data-sig-del]');
     if (sd) {
       const h = store.hosts.find((x) => x.id === sd.dataset.sigDel); if (!h) return;
-      return confirmDlg('Unterschrift entfernen', `Gespeicherte Unterschrift von ${h.name} entfernen? Bereits erstellte Abrechnungen behalten ihre Unterschrift.`, 'Entfernen')
+      return confirmDlg(t('Unterschrift entfernen'), t('Gespeicherte Unterschrift von {name} entfernen? Bereits erstellte Abrechnungen behalten ihre Unterschrift.', { name: h.name }), t('Entfernen'))
         .then((ok) => { if (ok) { delete h.signature; save(); renderStamm(); updateSigTools(); } });
     }
     if (e.target.closest('[data-add-emp]')) { stammOpen.add('mitarbeiter'); return addGuest(true).then(() => { renderGuestLists(); renderStamm(); }); }
     const b = e.target.closest('button.x'); if (!b) return;
     store[b.dataset.kind].splice(Number(b.dataset.i), 1); save(); renderAll();
   });
+  $('sLang').addEventListener('change', () => setLang($('sLang').value));
   $('btnExport').onclick = exportStore;
   $('btnTemplate').onclick = downloadTemplate;
   $('stammLists').addEventListener('toggle', (e) => { const d = e.target.closest('[data-fold]'); if (d) d.open ? stammOpen.add(d.dataset.fold) : stammOpen.delete(d.dataset.fold); }, true);
@@ -1714,7 +1755,7 @@ function changed() {
   updateAmounts();
   if (restoring || !current) return;
   updateSummaries();
-  $('saveState').textContent = 'Speichert …';
+  $('saveState').textContent = t('Speichert …');
   clearTimeout(saveTimer);
   saveTimer = setTimeout(saveNow, 600);
 }
@@ -1727,10 +1768,10 @@ async function saveNow() {
     await Reports.put(r);
     current.saved = true;
     try { localStorage.setItem(CUR_KEY, current.id); } catch {}
-    $('saveState').textContent = '✓ Gespeichert';
+    $('saveState').textContent = t('✓ Gespeichert');
   } catch (e) {
     console.error(e);
-    $('saveState').textContent = 'Nicht gespeichert – Speicher voll?';
+    $('saveState').textContent = t('Nicht gespeichert – Speicher voll?');
   }
 }
 // iPhone beendet Web-Apps im Hintergrund: beim Verlassen sofort sichern
@@ -1754,7 +1795,7 @@ async function renderReportList() {
   const year = String(new Date().getFullYear());
   const thisYear = all.filter((r) => (r.fields?.fDate || '').startsWith(year));
   $('listStats').textContent = all.length
-    ? `${all.length} Abrechnung${all.length === 1 ? '' : 'en'} · ${year}: ${eur.format(thisYear.reduce((s, r) => s + (r.summary?.gross || 0), 0))}`
+    ? `${all.length === 1 ? t('1 Abrechnung') : t('{n} Abrechnungen', { n: all.length })} · ${year}: ${eur.format(thisYear.reduce((s, r) => s + (r.summary?.gross || 0), 0))}`
     : '';
   $('reportList').innerHTML = all.length ? all.map((r) => {
     const s = r.summary || {};
@@ -1763,18 +1804,18 @@ async function renderReportList() {
     return `<li><button type="button" class="report" data-id="${r.id}">
       <span class="r-thumb">${thumb ? `<img src="${thumb}" alt="">` : '<span aria-hidden="true">🧾</span>'}</span>
       <span class="r-main">
-        <b>${esc(s.place || 'Ohne Location')}</b>
-        <small>${s.date ? esc(deDate(s.date)) : 'ohne Datum'}${s.city ? ' · ' + esc(s.city) : ''}${s.guests ? ` · ${s.guests} ${s.guests === 1 ? 'Gast' : 'Gäste'}` : ''}</small>
-        <span class="pill ${done ? 'ok' : ''}">${done ? 'PDF erstellt' : 'Entwurf'}</span>
+        <b>${esc(s.place || t('Ohne Location'))}</b>
+        <small>${s.date ? esc(deDate(s.date)) : t('ohne Datum')}${s.city ? ' · ' + esc(s.city) : ''}${s.guests ? ` · ${s.guests} ${s.guests === 1 ? t('Gast') : t('Gäste')}` : ''}</small>
+        <span class="pill ${done ? 'ok' : ''}">${done ? t('PDF erstellt') : t('Entwurf')}</span>
       </span>
       <span class="r-sum">${s.gross ? eur.format(s.gross) : '–'}</span>
     </button></li>`;
-  }).join('') : `<li class="empty-list"><b>Noch keine Abrechnungen</b><span>Tippe auf „Neue Abrechnung“ und fotografiere den Beleg. Alles wird automatisch auf diesem Gerät gespeichert.</span></li>`;
+  }).join('') : `<li class="empty-list"><b>${t('Noch keine Abrechnungen')}</b><span>${t('Tippe auf „Neue Abrechnung“ und fotografiere den Beleg. Alles wird automatisch auf diesem Gerät gespeichert.')}</span></li>`;
 }
 function newReport() {
   resetForm();
   current = newCurrent();
-  $('editTitle').textContent = 'Neue Abrechnung';
+  $('editTitle').textContent = t('Neue Abrechnung');
   $('saveState').textContent = '';
   $('btnDeleteReport').hidden = true;
   showView('viewEdit');
@@ -1799,8 +1840,8 @@ async function openReport(id) {
   convertToBw();
   restoring = false;
   try { localStorage.setItem(CUR_KEY, r.id); } catch {}
-  $('editTitle').textContent = 'Abrechnung bearbeiten';
-  $('saveState').textContent = '✓ Gespeichert';
+  $('editTitle').textContent = t('Abrechnung bearbeiten');
+  $('saveState').textContent = t('✓ Gespeichert');
   $('btnDeleteReport').hidden = false;
   showView('viewEdit');
   updateSummaries();
@@ -1808,7 +1849,7 @@ async function openReport(id) {
 }
 async function deleteReport() {
   if (!current) return;
-  if (!(await confirmDlg('Abrechnung löschen', 'Diese Abrechnung mit allen Belegen endgültig von diesem Gerät löschen?', 'Löschen'))) return;
+  if (!(await confirmDlg(t('Abrechnung löschen'), t('Diese Abrechnung mit allen Belegen endgültig von diesem Gerät löschen?'), t('Löschen')))) return;
   clearTimeout(saveTimer);
   try { await Reports.remove(current.id); } catch {}
   showList();
@@ -1838,11 +1879,11 @@ function stepState() {
   const occ = $('fOccasion').value;
   const foodOpen = form.belege.filter((b) => !b.food).length;
   return {
-    1: { done: form.belege.length > 0 && !foodOpen, sum: form.belege.length ? [plural(form.belege.length, 'Beleg', 'Belege'), hasTotals() ? eur.format(belegSum()) : '', foodOpen ? `${foodOpen}× Speisen prüfen` : ''].filter(Boolean).join(' · ') : 'Foto oder PDF hinzufügen' },
-    2: { done: !!($('fDate').value && $('fLocation').value.trim()), sum: [deDate($('fDate').value), mealsText(), [$('fLocation').value.trim(), ...extraPlaces().map((q) => q.name).filter(Boolean)].join(' + '), $('fCity').value.trim()].filter(Boolean).join(' · ') || 'Datum und Location' },
-    3: { done: !!(host && form.guests.length && occ), sum: [host?.name, form.guests.length ? `${form.guests.length} ${form.guests.length === 1 ? 'Gast' : 'Gäste'}` : '', occ].filter(Boolean).join(' · ') || 'Gastgeber, Gäste, Anlass' },
-    4: { done: c.gross > 0, sum: c.gross ? `${eur.format(c.gross)} brutto` : 'Beträge prüfen' },
-    5: { done: !!form.signature, sum: form.signature ? `unterschrieben${$('fSignPlace').value ? ', ' + $('fSignPlace').value : ''}` : 'optional, sonst von Hand' },
+    1: { done: form.belege.length > 0 && !foodOpen, sum: form.belege.length ? [`${form.belege.length} ${form.belege.length === 1 ? t('Beleg') : t('Belege')}`, hasTotals() ? eur.format(belegSum()) : '', foodOpen ? t('{n}× Speisen prüfen', { n: foodOpen }) : ''].filter(Boolean).join(' · ') : t('Foto oder PDF hinzufügen') },
+    2: { done: !!($('fDate').value && $('fLocation').value.trim()), sum: [deDate($('fDate').value), mealsText(), [$('fLocation').value.trim(), ...extraPlaces().map((q) => q.name).filter(Boolean)].join(' + '), $('fCity').value.trim()].filter(Boolean).join(' · ') || t('Datum und Location') },
+    3: { done: !!(host && form.guests.length && occ), sum: [host?.name, form.guests.length ? `${form.guests.length} ${form.guests.length === 1 ? t('Gast') : t('Gäste')}` : '', t(occ)].filter(Boolean).join(' · ') || t('Gastgeber, Gäste, Anlass') },
+    4: { done: c.gross > 0, sum: c.gross ? t('{sum} brutto', { sum: eur.format(c.gross) }) : t('Beträge prüfen') },
+    5: { done: !!form.signature, sum: form.signature ? t('unterschrieben') + ($('fSignPlace').value ? ', ' + $('fSignPlace').value : '') : t('optional, sonst von Hand') },
   };
 }
 function updateSummaries() {
@@ -1863,11 +1904,11 @@ function firstOpenStep() {
 // ---------- Komplett-Backup ----------
 // year: undefined = alles, '' = ohne Datum, '2025' = nur dieses Jahr
 const yearOf = (r) => (r.fields?.fDate || '').slice(0, 4);
-const yearName = (y) => y || 'ohne Datum';
+const yearName = (y) => y || t('ohne Datum');
 async function backupAll(year) {
   const one = typeof year === 'string';
   const st = one ? $('delYearStatus') : $('backupStatus');
-  st.textContent = 'Backup wird erstellt …';
+  st.textContent = t('Backup wird erstellt …');
   try {
     if (current) await saveNow();
     let reports = await Reports.all();
@@ -1875,9 +1916,9 @@ async function backupAll(year) {
     const data = { app: 'bewirtungskosten', version: 1, exportedAt: new Date().toISOString(), store, reports };
     const name = `bewirtung-backup-${one ? (year || 'ohne-datum') + '-' : ''}${todayIso()}.json`;
     const ok = await saveFile(new Blob([JSON.stringify(data)], { type: 'application/json' }), name);
-    st.textContent = ok ? `✓ Backup mit ${reports.length} Abrechnung${reports.length === 1 ? '' : 'en'}${one ? ' (' + yearName(year) + ')' : ''} erstellt.` : '';
+    st.textContent = ok ? t('✓ Backup mit {reports}{year} erstellt.', { reports: reports.length === 1 ? t('1 Abrechnung') : t('{n} Abrechnungen', { n: reports.length }), year: one ? ' (' + yearName(year) + ')' : '' }) : '';
     if (ok && one) lastYearBackup = year;
-  } catch (e) { st.textContent = 'Backup fehlgeschlagen: ' + (e.message || e); }
+  } catch (e) { st.textContent = t('Backup fehlgeschlagen: ') + (e.message || e); }
 }
 let lastYearBackup = null;
 async function renderYears() {
@@ -1889,7 +1930,7 @@ async function renderYears() {
   const sel = $('delYear'), keep = sel.value;
   sel.innerHTML = years.length
     ? years.map((y) => `<option value="${esc(y)}">${esc(yearName(y))} (${counts[y]})</option>`).join('')
-    : '<option value="" disabled>keine Abrechnungen</option>';
+    : `<option value="" disabled>${t('keine Abrechnungen')}</option>`;
   if (years.includes(keep)) sel.value = keep;
   $('btnDelYear').disabled = $('btnYearBackup').disabled = !years.length;
 }
@@ -1900,21 +1941,21 @@ async function deleteYear() {
   if (!list.length) return;
   const sum = list.reduce((s, r) => s + (r.summary?.gross || 0), 0);
   const label = yearName(year);
-  const confirmWord = year || 'LÖSCHEN';
-  const html = `<p class="dlg-text">${list.length} Abrechnung${list.length === 1 ? '' : 'en'} aus <b>${esc(label)}</b> (zusammen ${eur.format(sum)}) werden mit allen Belegen und Unterschriften endgültig von diesem Gerät gelöscht. Das kann nicht rückgängig gemacht werden.</p>
-    <p class="dlg-text">Stammdaten, Gastgeber, bewirtete Personen, Locations und Anlässe bleiben erhalten.</p>
-    ${lastYearBackup === year ? '<p class="dlg-text">✓ Ein Backup dieses Jahres wurde gerade erstellt.</p>' : '<p class="dlg-text warn-text">Für dieses Jahr wurde in dieser Sitzung noch kein Backup erstellt. Bitte vorher „Backup dieses Jahres“ tippen.</p>'}
-    <p class="dlg-text">Zur Bestätigung bitte <b>${esc(confirmWord)}</b> eingeben:</p>`;
-  const v = await ask('Abrechnungen löschen', [{ label: 'Bestätigung' }], 'Endgültig löschen', html);
+  const confirmWord = year || t('LÖSCHEN');
+  const html = `<p class="dlg-text">${t('{reports} aus {year} (zusammen {sum}) werden mit allen Belegen und Unterschriften endgültig von diesem Gerät gelöscht. Das kann nicht rückgängig gemacht werden.', { reports: list.length === 1 ? t('1 Abrechnung') : t('{n} Abrechnungen', { n: list.length }), year: `<b>${esc(label)}</b>`, sum: eur.format(sum) })}</p>
+    <p class="dlg-text">${t('Stammdaten, Gastgeber, bewirtete Personen, Locations und Anlässe bleiben erhalten.')}</p>
+    ${lastYearBackup === year ? `<p class="dlg-text">${t('✓ Ein Backup dieses Jahres wurde gerade erstellt.')}</p>` : `<p class="dlg-text warn-text">${t('Für dieses Jahr wurde in dieser Sitzung noch kein Backup erstellt. Bitte vorher „Backup dieses Jahres“ tippen.')}</p>`}
+    <p class="dlg-text">${t('Zur Bestätigung bitte {word} eingeben:', { word: `<b>${esc(confirmWord)}</b>` })}</p>`;
+  const v = await ask(t('Abrechnungen löschen'), [{ label: t('Bestätigung') }], t('Endgültig löschen'), html);
   if (v === null) return;
-  if ((v[0] || '').toUpperCase() !== confirmWord.toUpperCase()) { $('delYearStatus').textContent = 'Nicht gelöscht: Die Bestätigung stimmte nicht.'; return; }
+  if ((v[0] || '').toUpperCase() !== confirmWord.toUpperCase()) { $('delYearStatus').textContent = t('Nicht gelöscht: Die Bestätigung stimmte nicht.'); return; }
   let curId = null;
   try { curId = localStorage.getItem(CUR_KEY); } catch {}
   let n = 0;
   for (const r of list) { try { await Reports.remove(r.id); n++; } catch (e) { console.error(e); } }
   if (current && list.some((r) => r.id === current.id)) { clearTimeout(saveTimer); current = null; }
   if (curId && list.some((r) => r.id === curId)) { try { localStorage.removeItem(CUR_KEY); } catch {} }
-  $('delYearStatus').textContent = `✓ ${n} Abrechnung${n === 1 ? '' : 'en'} aus ${label} gelöscht.`;
+  $('delYearStatus').textContent = t('✓ {reports} aus {year} gelöscht.', { reports: n === 1 ? t('1 Abrechnung') : t('{n} Abrechnungen', { n }), year: label });
   await renderYears();
   await renderReportList();
 }
@@ -1928,8 +1969,8 @@ async function restoreAll(file) {
       const have = await Reports.get(r.id);
       if (!have || (r.updatedAt || 0) > (have.updatedAt || 0)) { await Reports.put(r); n++; }
     }
-    $('backupStatus').textContent = `✓ Backup eingespielt: ${n} Abrechnung${n === 1 ? '' : 'en'} übernommen.`;
-  } catch (e) { $('backupStatus').textContent = 'Das ist keine gültige Backup-Datei.'; }
+    $('backupStatus').textContent = t('✓ Backup eingespielt: {reports} übernommen.', { reports: n === 1 ? t('1 Abrechnung') : t('{n} Abrechnungen', { n }) });
+  } catch (e) { $('backupStatus').textContent = t('Das ist keine gültige Backup-Datei.'); }
 }
 
 // ---------- Start ----------
@@ -1974,13 +2015,13 @@ if ('serviceWorker' in navigator && location.protocol === 'https:' && !inPreview
   const bar = $('installBar');
   const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   if (isIOS) {
-    $('installText').innerHTML = 'Als App nutzen: in Safari auf <b>Teilen</b> <span aria-hidden="true">⬆︎</span> tippen, dann <b>„Zum Home-Bildschirm“</b>.';
+    $('installText').innerHTML = t('Als App nutzen: in Safari auf <b>Teilen</b> <span aria-hidden="true">⬆︎</span> tippen, dann <b>„Zum Home-Bildschirm“</b>.');
     bar.hidden = false;
   }
   let deferred;
   window.addEventListener('beforeinstallprompt', (e) => {
     e.preventDefault(); deferred = e;
-    $('installText').textContent = 'Bewirtungskosten als App auf diesem Gerät installieren?';
+    $('installText').textContent = t('Bewirtungskosten als App auf diesem Gerät installieren?');
     $('btnInstall').hidden = false; bar.hidden = false;
   });
   $('btnInstall').onclick = async () => { if (!deferred) return; deferred.prompt(); await deferred.userChoice.catch(() => {}); deferred = null; bar.hidden = true; };
