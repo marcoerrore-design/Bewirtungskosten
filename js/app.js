@@ -896,6 +896,18 @@ function setAutoAmounts(gross, tip) {
   setAmt('a19', g[19]); setAmt('a7', g[7]); setAmt('a0', g[0]); setAmt('aTip', tip);
   form.autoAmounts = amtSnap();
 }
+// Land geändert: Belege neu auswerten, wenn das Land die Erkennung ändert (Island: Kronen ohne Nachkommastellen)
+function reparseBelege() {
+  let any = false;
+  for (const b of form.belege) {
+    if (!b.text || !b.parsed) continue;
+    const p = parseReceipt(b.text, { country: $('fCountry').value });
+    if (JSON.stringify(p) === JSON.stringify(b.parsed)) continue;
+    b.parsed = p; any = true;
+    if (b.totalAuto) b.total = p.total ?? null;
+  }
+  if (any) renderBelege();
+}
 // Land geändert: automatisch erkannte Beträge neu zuordnen; von Hand eingetragene im Ausland von 19 %/7 % auf 0 % umbuchen.
 function syncCountryAmounts() {
   if (form.autoAmounts != null && amtSnap() === form.autoAmounts && form.belege.some((b) => b.parsed)) {
@@ -1030,7 +1042,7 @@ async function runOcr(list) {
         text += data.text + '\n';
       }
       b.text = text;
-      b.parsed = parseReceipt(text);
+      b.parsed = parseReceipt(text, { country: $('fCountry').value });
       if (b.totalAuto || b.total == null) { b.total = b.parsed.total ?? null; b.totalAuto = true; }
     }
     renderRaw();
@@ -1722,7 +1734,7 @@ function bind() {
   $('btnLoc2Down').onclick = () => moveLoc(2, 1);
   $('btnDelPlace').onclick = () => { if (form.locationId) deleteLocation(form.locationId); };
   $('fZip').addEventListener('input', onZipInput);
-  $('fCountry').addEventListener('change', () => { onZipInput(); syncCountryAmounts(); updateAmounts(); autoCurrency(); });
+  $('fCountry').addEventListener('change', () => { onZipInput(); reparseBelege(); syncCountryAmounts(); updateAmounts(); autoCurrency(); });
   $('fDate').addEventListener('change', () => { if (fxOn()) refreshRate(); });
   $('fCurrency').addEventListener('change', (e) => setCurrency(e.target.value, { manual: true }));
   $('fxRate').addEventListener('change', (e) => {

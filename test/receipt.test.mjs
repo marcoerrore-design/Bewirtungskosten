@@ -145,3 +145,28 @@ Visa                       86.50`;
   assert.equal(detectCurrency('Total DKK 412,00'), 'DKK');
 }
 console.log('currency ok');
+
+// Isländische Kronen: Beträge ohne Nachkommastellen
+{
+  const is = `Kaffibarinn
+Bergstaðastræti 1
+101 Reykjavík
+Kt. 550169-1239  Sími 551 1588
+15.12.2026 20:14
+2 Bjór            3.800 kr
+1 Hamborgari      2.990 kr
+Samtals           6.790 kr
+VSK 24%           1.314
+Kort              6.790`;
+  let r = parseReceipt(is, { country: 'IS' });
+  assert.equal(r.currency, 'KR'); assert.equal(r.total, 6790); assert.equal(r.date, '2026-12-15'); assert.equal(r.gross[19], 6790);
+  r = parseReceipt('Total ISK 12 990\n2 Lamb 11.990\nKaffi 1 000', {});
+  assert.equal(r.currency, 'ISK'); assert.equal(r.total, 12990);
+  // Ohne Island bleibt alles wie bisher: ganze Zahlen sind keine Beträge
+  r = parseReceipt(is, { country: 'DE' });
+  assert.notEqual(r.total, 6790);
+  // Isländischer Bon mit Nachkommastellen: normale Erkennung
+  r = parseReceipt('Samtals 4.590,00 kr\nKort 4.590,00', { country: 'IS' });
+  assert.equal(r.total, 4590);
+}
+console.log('isk ok');
