@@ -69,7 +69,7 @@ function letterRateMap(lines) {
 }
 
 const TOTAL_KEYS = [
-  /zu\s*zahlen|endbetrag|gesamtbetrag|rechnungsbetrag|summe\s*eur|total\s*eur|gesamt\s*eur/i,
+  /zu\s*zahlen|endbetrag|gesamtbetrag|rechnungsbetrag|(?:summe|total|gesamt)\s*(?:eur|chf|sfr|fr\.)/i,
   /\bsumme\b|\bgesamt\b|\btotal\b|\btotaal\b|\bsumma\b|\bi\s*alt\b|\byhteens/i,
   /\bbar\b|\bec[- ]?karte|kartenzahlung|girocard|visa|mastercard|amex|\bkarte\b|\bbetrag\b/i,
 ];
@@ -156,9 +156,38 @@ function checkTotal(total, lines, gross, tip) {
   return !keyed && vatOk && vat < total && !lines.some((l) => TIP_RE.test(l)) ? vat : total;
 }
 
+// Währung des Belegs: ISO-Code (EUR, CHF, …), 'KR' für Kronen ohne Landesangabe, null wenn nichts zu sehen ist.
+// Gezählt wird, wie oft eine Währung vorkommt; Schweizer Belege erkennt man auch an der UID (CHE-123.456.789)
+// und an den Schweizer MWST-Sätzen (8,1 % / 2,6 % / 3,8 %, bis 2023 7,7 % / 2,5 % / 3,7 %).
+// Steht auf einem Schweizer Bon zusätzlich ein Euro-Betrag (Umrechnung als Service), gewinnt die Landeswährung bei Gleichstand.
+const CUR_RES = [
+  // „Fr. 12.50“, aber nicht der Wochentag „Fr. 15.11.2026“
+  ['CHF', /\bCHF\b|\bS?Fr\.(?=\s*\d+[.,]\d{2}(?![.,]?\d))|\bSFr\b/gi],
+  ['EUR', /\bEUR\b|€|\bEuro\b/gi],
+  ['GBP', /\bGBP\b|£/g],
+  ['USD', /\bUSD\b|US\$/g],
+  ['DKK', /\bDKK\b/g], ['SEK', /\bSEK\b/g], ['NOK', /\bNOK\b/g], ['ISK', /\bISK\b/g],
+  ['PLN', /\bPLN\b|\bzł\b/gi], ['CZK', /\bCZK\b|\bKč\b/g], ['HUF', /\bHUF\b/g],
+  ['KR', /(?<!\p{L})kr\.?(?=\s*\d)|\d\s*kr\b/giu],
+];
+function detectCurrency(text) {
+  const s = String(text || '');
+  const n = {};
+  for (const [cur, re] of CUR_RES) n[cur] = (s.match(re) || []).length;
+  // Schweizer Merkmale zählen wie ein Treffer
+  if (/\bCHE[- ]?\d{3}[. ]?\d{3}[. ]?\d{3}\b/.test(s)) n.CHF++;
+  if (/MWST[^\n]{0,30}(?<![\d,.])(?:8[.,]1|2[.,]6|3[.,]8|7[.,]7|2[.,]5|3[.,]7)0?\s*%|(?<![\d,.])(?:8[.,]1|2[.,]6|3[.,]8)0?\s*%[^\n]{0,30}MWST/i.test(s)) n.CHF++;
+  let best = null;
+  for (const [cur] of CUR_RES) {
+    if (!n[cur]) continue;
+    if (!best || n[cur] > n[best] || (n[cur] === n[best] && best === 'EUR')) best = cur;
+  }
+  return best;
+}
+
 function parseReceipt(text) {
   const lines = String(text || '').split(/\r?\n/).map(cleanLine).filter(Boolean);
-  const res = { date: parseDate(text || ''), total: null, tip: null, gross: { 19: null, 7: null, 0: null }, name: null, street: null, zip: null, city: null };
+  const res = { date: parseDate(text || ''), currency: detectCurrency(text), total: null, tip: null, gross: { 19: null, 7: null, 0: null }, name: null, street: null, zip: null, city: null };
 
   // Kopf: Name, Straße, PLZ/Ort
   const head = lines.slice(0, 12);
@@ -267,5 +296,5 @@ function printSize(pxW, pxH, isPdf, maxW, maxH) {
   return { w: w * k, h: h * k };
 }
 
-root.Receipt = { printSize, parseReceipt, parseAmount, parseDate, grossFromVatLine };
+root.Receipt = { printSize, parseReceipt, detectCurrency, parseAmount, parseDate, grossFromVatLine };
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -9,6 +9,10 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 const uid = () => Math.random().toString(36).slice(2, 10);
 const eur = new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR' });
 const num2 = new Intl.NumberFormat('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const num4 = new Intl.NumberFormat('de-DE', { minimumFractionDigits: 4, maximumFractionDigits: 6 });
+const curFmt = {};
+// Betrag in einer Währung, z. B. „86,50 CHF“
+const fmtCur = (n, cur) => (curFmt[cur] || (curFmt[cur] = new Intl.NumberFormat('de-DE', { style: 'currency', currency: cur }))).format(n || 0);
 const r2 = (n) => Math.round(n * 100) / 100;
 const todayIso = () => new Date().toISOString().slice(0, 10);
 // Sprache (Deutsch/Englisch): Texte über t(), Datumsangaben je Sprache; gespeicherte Werte bleiben deutsch
@@ -58,9 +62,12 @@ if (!store.settings.internalOccasions) {
 const save = () => { try { localStorage.setItem(STORE_KEY, JSON.stringify(store)); } catch {} };
 
 // ---------- Formularzustand ----------
+// Belegwährung: Beträge auf den Belegen (b.total, erkannte Aufteilung) sind in fx.cur, das Formular rechnet in Euro.
+// rate = Wert von 1 Einheit in €; manual = Währung von Hand gewählt, rateManual = Kurs von Hand eingetragen.
+function freshFx() { return { cur: 'EUR', rate: 1, date: '', src: '', stale: false, manual: false, rateManual: false }; }
 let form = freshForm();
 function freshForm() {
-  return { belege: [], guests: [], signature: null, autoCity: true, locationId: null, autoAmounts: null };
+  return { belege: [], guests: [], signature: null, autoCity: true, locationId: null, autoAmounts: null, fx: freshFx() };
 }
 
 // ---------- Dialog ----------
@@ -380,6 +387,7 @@ async function savePlaceK(k) {
 }
 const placeLine = (p) => [p.street, [p.zip, p.city].filter(Boolean).join(' ')].filter(Boolean).join(', ');
 function fillPlace(p) {
+  setTimeout(autoCurrency);
   $('fPlaceType').value = p.type || 'Restaurant';
   $('fLocation').value = p.name || '';
   $('fStreet').value = p.street || '';
@@ -580,7 +588,7 @@ function updateAmounts() {
     const tot = belegSum();
     const ok = [food, r2(food + c.tip), r2(food + c.tip + c.fee)].some((v) => Math.abs(v - tot) <= 0.05);
     chk.hidden = false;
-    chk.innerHTML = `<span>${n === 1 ? t('Gesamtsumme laut Beleg') : t('Gesamtsumme laut {n} Belegen', { n })}</span><b>${eur.format(tot)}${ok ? ' ✓' : ''}</b>`;
+    chk.innerHTML = `<span>${n === 1 ? t('Gesamtsumme laut Beleg') : t('Gesamtsumme laut {n} Belegen', { n })}</span><b>${eur.format(tot)}${ok ? ' ✓' : ''}</b>${fxOn() ? `<small>${t('umgerechnet aus {orig}', { orig: fmtCur(belegSumOrig(), form.fx.cur) })}</small>` : ''}`;
     // Speisen allein ergeben schon die Belegsumme: das Trinkgeld kommt obendrauf. Falls es schon enthalten ist, herausrechnen lassen.
     if (c.tip && Math.abs(food - tot) <= 0.05 && food > c.tip * 2)
       chk.innerHTML += `<small class="tip-note">${t('Trinkgeld {tip} wird zur Belegsumme addiert (zusammen {sum}). Ist es schon in der Summe enthalten?', { tip: eur.format(c.tip), sum: eur.format(r2(food + c.tip)) })}
@@ -594,6 +602,90 @@ function updateAmounts() {
     }
   }
   return c;
+}
+
+// ---------- Fremdwährung (z. B. Schweizer Franken) ----------
+// Kurs „1,0712“ oder „1.0712“ (parseAmount würde vier Nachkommastellen als Tausender lesen)
+const parseRate = (s) => { const n = Number(String(s || '').trim().replace(/\s/g, '').replace(',', '.')); return Number.isFinite(n) ? n : NaN; };
+let curNames = null, curNamesLang = '';
+function curName(c) {
+  const lang = window.I18n.lang();
+  if (curNamesLang !== lang) { curNamesLang = lang; try { curNames = new Intl.DisplayNames([lang], { type: 'currency' }); } catch { curNames = null; } }
+  try { return curNames ? curNames.of(c) : ''; } catch { return ''; }
+}
+function setFxStatus(text, warn = false) {
+  const el = $('fxStatus');
+  el.hidden = !text; el.textContent = text || ''; el.classList.toggle('warn-text', warn);
+}
+function renderFx() {
+  const sel = $('fCurrency'), f = form.fx, on = fxOn();
+  sel.innerHTML = window.Fx.CURRENCIES.map((c) => `<option value="${c}">${c}${curName(c) ? ' – ' + esc(curName(c)) : ''}</option>`).join('');
+  sel.value = f.cur;
+  $('fxRateWrap').hidden = !on; $('btnFxRefresh').hidden = !on;
+  $('fxRateLabel').textContent = t('Kurs: 1 {cur} = … €', { cur: f.cur });
+  if (document.activeElement !== $('fxRate')) $('fxRate').value = on && f.rate ? num4.format(f.rate) : '';
+  if (!on) return setFxStatus('');
+  if (!f.rate) return setFxStatus(t('Kein Kurs verfügbar (offline?). Bitte den Kurs eintragen, z. B. aus der Kreditkartenabrechnung.'), true);
+  const src = f.rateManual ? t('Kurs von Hand eingetragen.')
+    : f.stale ? t('Offline: letzter bekannter Kurs vom {date}.', { date: deDate(f.date) })
+    : f.src === 'EZB' ? t('EZB-Referenzkurs vom {date}.', { date: deDate(f.date) })
+    : t('Kurs vom {date}.', { date: deDate(f.date) });
+  setFxStatus(src + ' ' + t('Die Beträge unten sind in Euro umgerechnet.'));
+}
+// Neuer Kurs: automatisch erkannte Beträge neu umrechnen, von Hand eingetragene im Verhältnis alter/neuer Kurs anpassen
+function applyRate(rate, old = fxRate()) {
+  const auto = form.autoAmounts != null && amtSnap() === form.autoAmounts && form.belege.some((b) => b.parsed);
+  form.fx.rate = rate;
+  if (auto) { const m = mergeParsed(); setAutoAmounts(fxGross(m.gross), toEur(m.tip)); }
+  else if (old && rate && Math.abs(old - rate) > 1e-9) {
+    for (const id of AMT_AUTO) { const v = amt(id); if (v) $(id).value = num2.format(r2(v * rate / old)); }
+  }
+  renderFx(); renderBelege(); changed();
+}
+let fxSeq = 0;
+// Kurs für den Tag der Bewirtung holen (ohne Datum: neuester Kurs). Ein von Hand eingetragener Kurs bleibt.
+async function refreshRate() {
+  const f = form.fx;
+  if (!fxOn() || f.rateManual || restoring) return;
+  const seq = ++fxSeq, cur = f.cur;
+  setFxStatus(t('Kurs wird abgerufen …'));
+  try {
+    const x = await window.Fx.getRate(cur, $('fDate').value);
+    if (seq !== fxSeq || form.fx !== f || f.cur !== cur || f.rateManual) return;
+    Object.assign(f, { date: x.date || '', src: x.src || '', stale: !!x.stale });
+    applyRate(x.rate);
+  } catch (e) {
+    console.warn(e);
+    if (seq === fxSeq && form.fx === f) renderFx();
+  }
+}
+// Währung wechseln: Bis der Kurs da ist, gilt ein gespeicherter Kurs (falls vorhanden)
+async function setCurrency(cur, { manual = false } = {}) {
+  const f = form.fx, old = fxRate();
+  if (manual) f.manual = true;
+  f.cur = cur; f.rateManual = false; f.stale = false;
+  if (cur === 'EUR') { Object.assign(f, { date: '', src: '' }); applyRate(1, old); return; }
+  const known = window.Fx.knownRate(cur, $('fDate').value);
+  Object.assign(f, { date: known?.date || '', src: known?.src || '', stale: !!known });
+  applyRate(known ? known.rate : 0, old);
+  await refreshRate();
+}
+// Währung laut Belegen; ohne Angabe auf dem Beleg die Landeswährung (CH → CHF). „kr“ je nach Land DKK/SEK/NOK/ISK.
+function detectedCurrency() {
+  const home = window.Fx.countryCurrency($('fCountry').value), n = {};
+  for (const b of form.belege) {
+    let c = b.parsed?.currency;
+    if (c === 'KR') c = ['DKK', 'SEK', 'NOK', 'ISK'].includes(home) ? home : null;
+    if (c && window.Fx.CURRENCIES.includes(c)) n[c] = (n[c] || 0) + 1;
+  }
+  return Object.keys(n).sort((a, b) => n[b] - n[a])[0] || home;
+}
+// Währung automatisch übernehmen, solange sie niemand von Hand gewählt hat
+async function autoCurrency() {
+  if (restoring || form.fx.manual) return;
+  const cur = detectedCurrency();
+  if (cur !== form.fx.cur) await setCurrency(cur);
+  else if (fxOn()) await refreshRate();
 }
 
 // ---------- Beleg laden ----------
@@ -631,7 +723,13 @@ const allPages = () => form.belege.flatMap((b) => b.pages);
 const newBeleg = () => ({ id: uid(), pages: [], pdfText: '', text: '', total: null, totalAuto: true, parsed: null, food: '' });
 const findBeleg = (id) => form.belege.find((b) => b.id === id);
 const hasTotals = () => form.belege.some((b) => b.total != null);
-const belegSum = () => r2(form.belege.reduce((s, b) => s + (b.total || 0), 0));
+// Summe der Belege in Belegwährung und in Euro
+const belegSumOrig = () => r2(form.belege.reduce((s, b) => s + (b.total || 0), 0));
+const belegSum = () => toEur(belegSumOrig());
+const fxOn = () => !!form.fx && form.fx.cur !== 'EUR';
+const fxRate = () => (fxOn() ? form.fx.rate || 0 : 1);
+const toEur = (n) => r2((n || 0) * fxRate());
+const fxGross = (g) => ({ 19: toEur(g[19]), 7: toEur(g[7]), 0: toEur(g[0]) });
 const hasPdfText = (b) => b.pdfText.replace(/\s/g, '').length >= 40;
 // Ältere Abrechnungen hatten nur eine Seitenliste: als einen Beleg übernehmen
 function belegeFromReport(r) {
@@ -746,7 +844,7 @@ function renderBelege() {
         <button type="button" class="add-page" data-act="addpage" aria-label="${t('Seite zu Beleg {n} hinzufügen', { n: bi + 1 })}"><span aria-hidden="true">＋</span>${t('Seite')}</button></div>
       ${foodHint(b)}
       <div class="beleg-foot">
-        <label>${t('Betrag laut Beleg (brutto)')}<input class="btotal" inputmode="decimal" placeholder="0,00" value="${b.total != null ? num2.format(b.total) : ''}"></label>
+        <label>${t('Betrag laut Beleg (brutto)')}${fxOn() ? ` (${form.fx.cur})` : ''}<input class="btotal" inputmode="decimal" placeholder="0,00" value="${b.total != null ? num2.format(b.total) : ''}"></label>
         <label class="${b.food ? '' : 'food-open'}">${t('Speisen auf dem Beleg?')}<select class="bfood">
           <option value="" ${b.food ? '' : 'selected'}>${t('– bitte prüfen –')}</option>
           <option value="ja" ${b.food === 'ja' ? 'selected' : ''}>${t('Ja, Speisen')}</option>
@@ -778,7 +876,7 @@ function renderBelegSum() {
   const n = form.belege.length, el = $('belegSum');
   el.hidden = !n;
   if (!n) return;
-  el.innerHTML = `<span>${n > 1 ? t('Gesamtsumme {n} Belege', { n }) : t('Gesamtsumme Beleg')}</span><b>${hasTotals() ? eur.format(belegSum()) : '–'}</b>
+  el.innerHTML = `<span>${n > 1 ? t('Gesamtsumme {n} Belege', { n }) : t('Gesamtsumme Beleg')}</span><b>${!hasTotals() ? '–' : fxOn() ? `${fmtCur(belegSumOrig(), form.fx.cur)}${form.fx.rate ? ` = ${eur.format(belegSum())}` : ''}` : eur.format(belegSum())}</b>
     ${n > 1 ? `<button type="button" class="ghost small" data-act="pdfall">${t('Alle Belege als ein PDF')}</button>` : ''}`;
 }
 const AMT_AUTO = ['a19', 'a7', 'a0', 'aTip'];
@@ -788,7 +886,7 @@ function reaggregate() {
   if (form.autoAmounts == null || amtSnap() !== form.autoAmounts) return;
   const m = mergeParsed();
   const setAmt = (id, v) => { $(id).value = v ? num2.format(v) : ''; };
-  setAutoAmounts(m.gross, m.tip);
+  setAutoAmounts(fxGross(m.gross), toEur(m.tip));
 }
 const isForeign = () => $('fCountry').value !== 'DE';
 // Erkannte Beträge eintragen. Im Ausland gibt es keine deutsche MwSt: Speisen und Getränke immer auf 0 %.
@@ -802,7 +900,7 @@ function setAutoAmounts(gross, tip) {
 function syncCountryAmounts() {
   if (form.autoAmounts != null && amtSnap() === form.autoAmounts && form.belege.some((b) => b.parsed)) {
     const m = mergeParsed();
-    setAutoAmounts(m.gross, m.tip);
+    setAutoAmounts(fxGross(m.gross), toEur(m.tip));
   } else if (isForeign() && (amt('a19') || amt('a7'))) {
     $('a0').value = num2.format(r2(amt('a0') + amt('a19') + amt('a7')));
     $('a19').value = ''; $('a7').value = '';
@@ -969,8 +1067,16 @@ function applyParsed(r) {
     if (/hotel/i.test(r.name || '')) $('fPlaceType').value = 'Hotel';
     if (r.name || r.city) found.push(t('Ort'));
   }
+  // Schweizer Franken auf dem Beleg, Land noch Deutschland: Schweiz (bzw. Liechtenstein bei PLZ 948x/949x) eintragen
+  if (!saved && $('fCountry').value === 'DE' && form.belege.some((b) => b.parsed?.currency === 'CHF')) {
+    $('fCountry').value = /^(?:FL-|LI-)?94[89]\d$/.test($('fZip').value.trim()) ? 'LI' : 'CH';
+    onZipInput();
+  }
+  const cur = detectedCurrency();
+  if (cur !== 'EUR' && !form.fx.manual) found.push(t('Währung {cur}', { cur }));
   // Beträge erst eintragen, wenn das Land feststeht (gespeicherte Location, PLZ-Format): Ausland = 0 %
-  if (hasAmounts || r.tip) setAutoAmounts(hasAmounts ? r.gross : { 19: amt('a19'), 7: amt('a7'), 0: amt('a0') }, r.tip || amt('aTip'));
+  // Erkannte Beträge stehen in Belegwährung und werden in Euro umgerechnet (Kurs folgt in autoCurrency)
+  if (hasAmounts || r.tip) setAutoAmounts(hasAmounts ? fxGross(r.gross) : { 19: amt('a19'), 7: amt('a7'), 0: amt('a0') }, r.tip ? toEur(r.tip) : amt('aTip'));
   else form.autoAmounts = amtSnap();
   if (hasAmounts && isForeign()) found.push(t('Ausland: 0 % MwSt'));
   // Mahlzeit ableiten (nur wenn noch nichts gewählt). Inländischer Beleg ab 2026 nur mit 19 %:
@@ -989,6 +1095,7 @@ function applyParsed(r) {
   }
   updateAmounts();
   changed();
+  autoCurrency();
   $('ocrStatus').textContent = found.length ? t('✓ Erkannt: {list}. Bitte prüfen.', { list: found.join(', ') }) : t('Nichts Sicheres erkannt – bitte Werte eintragen.');
 }
 
@@ -1192,7 +1299,15 @@ function noteText(c) {
   const base = !n ? t('Rechnung: bitte beifügen.')
     : n === 1 ? t('Die Rechnung ist als Anlage beigefügt.')
     : t('Die {n} Belege sind als Anlage beigefügt{sum}.', { n, sum: hasTotals() ? t(' (zusammen {sum})', { sum: eur.format(belegSum()) }) : '' });
-  return base + (c.tip ? t(' Das Trinkgeld ist nicht auf der Rechnung ausgewiesen und wird vom Gastgeber durch Unterschrift bestätigt.') : '');
+  return base + fxNote() + (c.tip ? t(' Das Trinkgeld ist nicht auf der Rechnung ausgewiesen und wird vom Gastgeber durch Unterschrift bestätigt.') : '');
+}
+// Hinweis zur Umrechnung bei Belegen in Fremdwährung
+function fxNote() {
+  if (!fxOn() || !form.fx.rate) return '';
+  const f = form.fx;
+  const src = f.rateManual ? t('Kurs von Hand eingetragen') : f.src === 'EZB' ? t('EZB-Referenzkurs vom {date}', { date: deDate(f.date) }) : t('Kurs vom {date}', { date: deDate(f.date) });
+  const v = { cur: f.cur, rate: num4.format(f.rate), src, orig: fmtCur(belegSumOrig(), f.cur), eur: eur.format(belegSum()) };
+  return ' ' + (hasTotals() ? t('Rechnung über {orig} = {eur}, umgerechnet mit 1 {cur} = {rate} € ({src}).', v) : t('Rechnung in {cur}, umgerechnet mit 1 {cur} = {rate} € ({src}).', v));
 }
 // Alle Belegseiten als Anlagen, mit Überschrift je Seite
 function anlagen(placeName) {
@@ -1203,7 +1318,7 @@ function anlagen(placeName) {
     k++;
     const which = many ? t('Beleg {n}', { n: bi + 1 }) : t('Beleg');
     const pageNo = b.pages.length > 1 ? t(' (Seite {p}/{n})', { p: pi + 1, n: b.pages.length }) : '';
-    const amount = many && b.total != null && pi === 0 ? ` · ${eur.format(b.total)}` : '';
+    const amount = many && b.total != null && pi === 0 ? ` · ${fxOn() ? fmtCur(b.total, form.fx.cur) : eur.format(b.total)}` : '';
     out.push({ src: pg.src, pdf: !!pg.pdf, label: t('Anlage {k}– {which}{page} vom {date}, {place}{amount}', { k: N > 1 ? `${k}/${N} ` : '', which, page: pageNo, date, place: placeName || '', amount }) });
   }));
   return out;
@@ -1306,7 +1421,7 @@ function resetForm() {
   updateLocState(); openLoc(false); $('rawBox').hidden = true; $('ocrStatus').textContent = ''; $('plzStatus').textContent = '';
   $('fileInput').value = '';
   sig?.clear();
-  renderBelege(); renderChips(); updateAmounts();
+  renderBelege(); renderChips(); updateAmounts(); renderFx();
   window.scrollTo({ top: 0 });
 }
 
@@ -1490,7 +1605,7 @@ const alertStatus = (t) => { $('plzStatus').textContent = t; };
 function setLang(l) {
   store.settings.lang = l === 'en' ? 'en' : 'de'; save();
   window.I18n.setLang(store.settings.lang);
-  renderCountry(); renderAll(); renderLogo(); renderBelege(); renderRaw(); updateAmounts();
+  renderCountry(); renderAll(); renderLogo(); renderBelege(); renderRaw(); updateAmounts(); renderFx();
   if (current) { $('editTitle').textContent = current.saved ? t('Abrechnung bearbeiten') : t('Neue Abrechnung'); updateSummaries(); }
   for (const id of ['saveState', 'csvStatus', 'backupStatus', 'delYearStatus', 'plzStatus', 'ocrStatus', 'sigStatus']) $(id).textContent = '';
   renderReportList(); renderYears();
@@ -1607,7 +1722,16 @@ function bind() {
   $('btnLoc2Down').onclick = () => moveLoc(2, 1);
   $('btnDelPlace').onclick = () => { if (form.locationId) deleteLocation(form.locationId); };
   $('fZip').addEventListener('input', onZipInput);
-  $('fCountry').addEventListener('change', () => { onZipInput(); syncCountryAmounts(); updateAmounts(); });
+  $('fCountry').addEventListener('change', () => { onZipInput(); syncCountryAmounts(); updateAmounts(); autoCurrency(); });
+  $('fDate').addEventListener('change', () => { if (fxOn()) refreshRate(); });
+  $('fCurrency').addEventListener('change', (e) => setCurrency(e.target.value, { manual: true }));
+  $('fxRate').addEventListener('change', (e) => {
+    const n = parseRate(e.target.value);
+    if (!(n > 0)) { renderFx(); return; }
+    Object.assign(form.fx, { rateManual: true, src: '', stale: false });
+    applyRate(n);
+  });
+  $('btnFxRefresh').addEventListener('click', () => { form.fx.rateManual = false; refreshRate(); });
   $('fCity').addEventListener('input', () => { form.autoCity = false; });
 
   $('fHost').onchange = () => { store.settings.lastHostId = $('fHost').value; save(); updateSigTools(); };
@@ -1730,7 +1854,7 @@ function collectReport() {
   return {
     ...current, updatedAt: Date.now(), fields, checks,
     guests: form.guests, belege: form.belege, signature: form.signature,
-    locationId: form.locationId, rawText: $('rawText').textContent, autoAmounts: form.autoAmounts,
+    locationId: form.locationId, rawText: $('rawText').textContent, autoAmounts: form.autoAmounts, fx: form.fx,
     summary: { date: fields.fDate, place: fields.fLocation, city: fields.fCity, gross: c.gross, guests: form.guests.length,
       host: store.hosts.find((h) => h.id === fields.fHost)?.name || '' },
   };
@@ -1833,9 +1957,10 @@ async function openReport(id) {
   for (const cid of CHECK_IDS) if (r.checks && cid in r.checks) $(cid).checked = r.checks[cid];
   form.guests = r.guests || []; form.belege = belegeFromReport(r);
   form.locationId = r.locationId || null; form.autoCity = false; form.autoAmounts = r.autoAmounts ?? null;
+  form.fx = { ...freshFx(), ...(r.fx || {}) };
   sig.set(r.signature || null);
   if (r.rawText) { $('rawText').textContent = r.rawText; $('rawBox').hidden = false; }
-  renderBelege(); renderChips(); updateAmounts(); updateLocState();
+  renderBelege(); renderChips(); updateAmounts(); updateLocState(); renderFx();
   syncLocBoxes({ 2: hasPlaceK(2) || hasPlaceK(3), 3: hasPlaceK(3) });
   convertToBw();
   restoring = false;

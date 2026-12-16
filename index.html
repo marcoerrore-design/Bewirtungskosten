@@ -215,6 +215,12 @@
     </button>
     <div class="step-body">
     <p class="hint">Aus dem Beleg vorbelegt, jederzeit änderbar. Eingabe als Bruttobetrag.</p>
+    <div class="fx-box" id="fxBox">
+      <label>Währung des Belegs<select id="fCurrency"></select></label>
+      <label class="fx-rate" id="fxRateWrap" hidden><span id="fxRateLabel">Kurs</span><input id="fxRate" inputmode="decimal" placeholder="0,0000"></label>
+      <button type="button" class="ghost small" id="btnFxRefresh" hidden>Kurs abrufen</button>
+      <p class="hint fx-status" id="fxStatus" hidden></p>
+    </div>
     <table class="amounts">
       <thead><tr><th></th><th>Brutto</th><th>Netto</th><th>MwSt</th></tr></thead>
       <tbody>
@@ -358,6 +364,7 @@
 <script src="js/i18n.js"></script>
 <script src="js/receipt.js"></script>
 <script src="js/plz.js"></script>
+<script src="js/fx.js"></script>
 <script src="js/db.js"></script>
 <script src="js/vma.js"></script>
 <script src="js/crop.js"></script>
