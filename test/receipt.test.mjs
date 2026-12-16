@@ -115,3 +115,33 @@ console.log('OK');
   assert.equal(printSize(0, 0, false, 174, 255), null);
 }
 console.log('printSize ok');
+
+// Währung erkennen (Schweizer Franken & Co.)
+{
+  const { detectCurrency } = ctx.Receipt;
+  const ch = `Restaurant Zunfthaus
+Limmatquai 40
+CH-8001 Zürich
+MWST-Nr. CHE-123.456.789 MWST
+16.12.2026 19:42
+2 Zürcher Geschnetzeltes   78.00
+1 Flasche Wasser            8.50
+Total CHF                  86.50
+MWST 8.1% von 80.02          6.48
+Visa                       86.50`;
+  let r = parseReceipt(ch);
+  assert.equal(r.currency, 'CHF'); assert.equal(r.total, 86.5); assert.equal(r.date, '2026-12-16');
+  // Nur Schweizer Merkmale, kein „CHF“ auf dem Bon
+  assert.equal(detectCurrency('Café Sprüngli\nTotal 23.40\nMWST 2.6% 0.59'), 'CHF');
+  assert.equal(detectCurrency('UID CHE-109.322.551\nSumme 45.00'), 'CHF');
+  // Euro-Umrechnung als Service auf einem Schweizer Bon: Franken bleibt die Belegwährung
+  assert.equal(detectCurrency('Total CHF 50.00\nTotal EUR 53.10'), 'CHF');
+  assert.equal(detectCurrency('Fr. 12.50 Kaffee'), 'CHF');
+  // Deutscher Bon: Wochentag „Fr.“ ist keine Währung
+  assert.equal(detectCurrency('Fr. 15.11.2026\nSUMME EUR 31,30'), 'EUR');
+  assert.equal(detectCurrency('Fr., 15.11.2026 Summe 31,30'), null);
+  assert.equal(detectCurrency(a), 'EUR');
+  assert.equal(detectCurrency('Summa 245,00 kr'), 'KR');
+  assert.equal(detectCurrency('Total DKK 412,00'), 'DKK');
+}
+console.log('currency ok');

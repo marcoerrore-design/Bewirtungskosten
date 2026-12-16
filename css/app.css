@@ -123,6 +123,13 @@ button:disabled { opacity: .45; cursor: default; }
   .amounts th:nth-child(3), .amounts td:nth-child(3) { display: none; }
   .amounts input { width: 92px; }
 }
+.fx-box { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 6px 12px; margin-bottom: 10px; }
+.fx-box label { margin-bottom: 0; }
+.fx-box select { width: auto; min-width: 150px; }
+.fx-box .fx-rate input { width: 110px; text-align: right; }
+.fx-box button { margin-bottom: 2px; }
+.fx-box .fx-status { flex-basis: 100%; margin: 0; }
+.fx-box .fx-status.warn-text { color: var(--danger, #b42318); }
 .vma-claim { display: flex; align-items: center; gap: 10px; margin-top: 10px; }
 .vma-claim select { width: auto; }
 .split { margin-top: 10px; display: grid; gap: 4px; font-size: 14px; }

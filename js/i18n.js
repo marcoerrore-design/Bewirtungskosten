@@ -489,6 +489,26 @@ const EN = {
   '✓ Backup eingespielt: {reports} übernommen.': '✓ Backup restored: {reports} taken over.',
   'Das ist keine gültige Backup-Datei.': 'This is not a valid backup file.',
 
+  // ---------- Fremdwährung ----------
+  'Währung des Belegs': 'Receipt currency',
+  'Kurs': 'Rate',
+  'Kurs abrufen': 'Get rate',
+  'Kurs: 1 {cur} = … €': 'Rate: 1 {cur} = … €',
+  'umgerechnet aus {orig}': 'converted from {orig}',
+  'Kein Kurs verfügbar (offline?). Bitte den Kurs eintragen, z. B. aus der Kreditkartenabrechnung.': 'No rate available (offline?). Please enter the rate, e.g. from your credit card statement.',
+  'Kurs von Hand eingetragen.': 'Rate entered manually.',
+  'Kurs von Hand eingetragen': 'rate entered manually',
+  'Offline: letzter bekannter Kurs vom {date}.': 'Offline: last known rate from {date}.',
+  'EZB-Referenzkurs vom {date}.': 'ECB reference rate of {date}.',
+  'EZB-Referenzkurs vom {date}': 'ECB reference rate of {date}',
+  'Kurs vom {date}.': 'Rate of {date}.',
+  'Kurs vom {date}': 'rate of {date}',
+  'Die Beträge unten sind in Euro umgerechnet.': 'The amounts below are converted to euros.',
+  'Kurs wird abgerufen …': 'Getting exchange rate …',
+  'Währung {cur}': 'currency {cur}',
+  'Rechnung über {orig} = {eur}, umgerechnet mit 1 {cur} = {rate} € ({src}).': 'Invoice of {orig} = {eur}, converted at 1 {cur} = {rate} € ({src}).',
+  'Rechnung in {cur}, umgerechnet mit 1 {cur} = {rate} € ({src}).': 'Invoice in {cur}, converted at 1 {cur} = {rate} € ({src}).',
+
   // ---------- Länder ----------
   'Deutschland': 'Germany', 'Österreich': 'Austria', 'Schweiz': 'Switzerland', 'Liechtenstein': 'Liechtenstein',
   'Niederlande': 'Netherlands', 'Belgien': 'Belgium', 'Luxemburg': 'Luxembourg', 'Dänemark': 'Denmark',
