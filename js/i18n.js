@@ -455,7 +455,7 @@ const EN = {
   'Löscht alle Abrechnungen eines Jahres mit Belegen und Unterschriften von diesem Gerät. Stammdaten, Firmenlogo, Gastgeber, bewirtete Personen, Locations und Anlässe bleiben erhalten. Bitte vorher ein Backup des Jahres sichern.': 'Deletes all reports of a year with receipts and signatures from this device. Master data, company logo, hosts, guests, locations and occasions are kept. Please back up the year first.',
   'Backup dieses Jahres': 'Back up this year',
   'Jahr löschen …': 'Delete year …',
-  'App-Version 35 · Spracheinstellung Deutsch/Englisch': 'App version 35 · Language setting German/English',
+  'App-Version 36 · Fremdwährung (CHF, ISK) mit EZB-Kurs': 'App version 36 · Foreign currency (CHF, ISK) at ECB rate',
   // CSV (Spalten und Typen in der Datei)
   'CSV:Typ': 'Type', 'CSV:Name': 'Name', 'CSV:Firma': 'Company', 'CSV:Funktion': 'Role', 'CSV:Straße': 'Street', 'CSV:PLZ': 'Postcode',
   'CSV:Ort': 'City', 'CSV:Land': 'Country', 'CSV:Art': 'Category', 'CSV:Gastgeber': 'Host', 'CSV:Kunde': 'Customer',

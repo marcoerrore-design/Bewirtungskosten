@@ -3,6 +3,10 @@
 (function (root) {
 'use strict';
 const AMOUNT_RE = /(?<![\d,.])-?\d{1,3}(?:[.\s']\d{3})*[,.]\d{2}(?![\d%])/g;
+// Isländische Kronen haben keine Nachkommastellen: „4.590 kr“, „12 990“, „590“.
+// Nicht als Betrag: Datum/Uhrzeit (15.12.2026, 19:42), Prozent (24 %), Teile von Telefonnummern und längeren Ziffernfolgen.
+const AMOUNT_INT_RE = /(?<![\d,.:\/+-])(?:\d{1,3}(?:[.\s]\d{3})+|\d{1,6})(?![\d%:\/]|[,.]\d|\s\d{3}(?!\d)|\s*%)/g;
+let amountRe = AMOUNT_RE;
 
 function parseAmount(s) {
   if (s == null) return NaN;
@@ -20,7 +24,8 @@ function parseAmount(s) {
 }
 
 function amountsIn(line) {
-  return (line.match(AMOUNT_RE) || []).map(parseAmount).filter((n) => Number.isFinite(n));
+  if (amountRe === AMOUNT_INT_RE && /\b(?:tel|sími|simi|fax|kt\.|kennitala|vsk[- ]?nr|nr\.)/i.test(line)) return [];
+  return (line.match(amountRe) || []).map(parseAmount).filter((n) => Number.isFinite(n));
 }
 
 const near = (a, b, tol = 0.02) => Math.abs(a - b) <= tol;
@@ -70,10 +75,10 @@ function letterRateMap(lines) {
 
 const TOTAL_KEYS = [
   /zu\s*zahlen|endbetrag|gesamtbetrag|rechnungsbetrag|(?:summe|total|gesamt)\s*(?:eur|chf|sfr|fr\.)/i,
-  /\bsumme\b|\bgesamt\b|\btotal\b|\btotaal\b|\bsumma\b|\bi\s*alt\b|\byhteens/i,
+  /\bsumme\b|\bgesamt\b|\btotal\b|\btotaal\b|\bsumma\b|\bi\s*alt\b|\byhteens|\bsamtals\b|til\s*greiðslu|\balls\b/i,
   /\bbar\b|\bec[- ]?karte|kartenzahlung|girocard|visa|mastercard|amex|\bkarte\b|\bbetrag\b/i,
 ];
-const TIP_RE = /trinkgeld|\btip\b|gratuity|\bfooi\b|dricks|drikkepenger|tippi/i;
+const TIP_RE = /trinkgeld|\btip\b|gratuity|\bfooi\b|dricks|drikkepenger|tippi|þjórfé/i;
 // Zeilen wie "Trinkgeldvorschlag 10 %" nennen nur einen Vorschlag, kein gezahltes Trinkgeld
 const TIP_SUGGEST_RE = /vorschlag|empfehlung|empfohlen|suggest/i;
 // Zeilen wie "Summe inkl. Trinkgeld" oder "Total mit Tip" sind eine Gesamtsumme, kein Trinkgeld
@@ -185,9 +190,21 @@ function detectCurrency(text) {
   return best;
 }
 
-function parseReceipt(text) {
+// Ganze Beträge ohne Nachkommastellen lesen: bei isländischen Kronen (ISK auf dem Beleg, oder „kr“ bzw. keine Angabe
+// bei einer Location in Island), solange der Beleg keine Beträge mit zwei Nachkommastellen enthält.
+function wholeAmounts(text, cur, country) {
+  if (!(cur === 'ISK' || (country === 'IS' && (cur === 'KR' || cur == null)))) return false;
+  const noDates = String(text || '').replace(/\d{1,2} ?[.\/-] ?\d{1,2} ?[.\/-] ?\d{2,4}/g, ' ');
+  return !(noDates.match(AMOUNT_RE) || []).length;
+}
+function parseReceipt(text, opts = {}) {
+  const cur = detectCurrency(text);
+  amountRe = wholeAmounts(text, cur, opts.country) ? AMOUNT_INT_RE : AMOUNT_RE;
+  try { return parse(text, cur); } finally { amountRe = AMOUNT_RE; }
+}
+function parse(text, cur) {
   const lines = String(text || '').split(/\r?\n/).map(cleanLine).filter(Boolean);
-  const res = { date: parseDate(text || ''), currency: detectCurrency(text), total: null, tip: null, gross: { 19: null, 7: null, 0: null }, name: null, street: null, zip: null, city: null };
+  const res = { date: parseDate(text || ''), currency: cur, total: null, tip: null, gross: { 19: null, 7: null, 0: null }, name: null, street: null, zip: null, city: null };
 
   // Kopf: Name, Straße, PLZ/Ort
   const head = lines.slice(0, 12);
