@@ -274,7 +274,9 @@ select { -webkit-appearance: none; appearance: none; padding-right: 32px;
   }
   .app { padding-bottom: 0; }
   .amounts td { padding: 6px 4px; }
-  .amounts input { width: 100px; }
+  .amounts td:first-child { padding-left: 0; font-size: 13px; -webkit-hyphens: auto; hyphens: auto; overflow-wrap: anywhere; }
+  .amounts th:last-child, .amounts td:last-child { padding-right: 0; }
+  .amounts input { width: 92px; padding-left: 5px; padding-right: 6px; }
   .combo > input, .combo > select { flex-basis: 100%; }
   .combo > button { flex: 1 1 auto; }
   .drop { padding: 16px 12px; }
@@ -297,7 +299,8 @@ select { -webkit-appearance: none; appearance: none; padding-right: 32px;
 .new-btn { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: 56px; margin: 4px 0 14px; border-radius: 14px; background: var(--accent); color: var(--accent-ink); border: 0; font-size: 17px; font-weight: 700; box-shadow: 0 6px 18px color-mix(in srgb, var(--accent) 30%, transparent); }
 .new-btn span { font-size: 22px; line-height: 1; }
 .list-stats { color: var(--muted); font-size: 13px; margin: 0 2px 8px; font-variant-numeric: tabular-nums; }
-.report-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+/* minmax(0, 1fr): lange Location-Namen kürzen, statt die Seite breiter als den Bildschirm zu machen */
+.report-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
 .report { display: flex; align-items: center; gap: 12px; width: 100%; padding: 10px 12px; text-align: left; background: var(--card); border: 1px solid var(--line); border-radius: 14px; color: var(--ink); font-weight: 400; white-space: normal; }
 .report:active { background: var(--accent-soft); }
 .r-thumb { flex: 0 0 48px; height: 60px; border-radius: 8px; overflow: hidden; background: var(--bg); display: grid; place-items: center; font-size: 22px; border: 1px solid var(--line); }
