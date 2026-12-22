@@ -1,5 +1,5 @@
 // Service Worker: App offline verfügbar machen. Bei jeder Änderung VERSION erhöhen.
-const VERSION = 'bewirtung-v48';
+const VERSION = 'bewirtung-v49';
 const CORE = [
   './', 'index.html', 'css/app.css', 'js/i18n.js', 'js/app.js', 'js/receipt.js', 'js/plz.js', 'js/fx.js', 'js/db.js', 'js/vma.js', 'js/crop.js', 'js/pdf-export.js', 'manifest.webmanifest',
   'icons/icon-192.png', 'icons/apple-touch-icon.png',
